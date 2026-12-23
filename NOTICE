@@ -1,0 +1,15 @@
+Edge Notes
+Copyright 2026 Lebi Raja
+
+This product is a modified version of Google AI Edge Gallery
+(https://github.com/google-ai-edge/gallery), based on commit
+8f9a716bf518fd67a0dc288293e71fbc55cdb625.
+Copyright 2025 Google LLC. Licensed under the Apache License, Version 2.0.
+
+It includes or downloads the following works under CC BY 4.0, which requires
+attribution:
+- WeSpeaker ResNet34-LM speaker model, by the WeSpeaker authors
+- NVIDIA NeMo FastConformer CTC English model, by NVIDIA
+- FLEURS speech clips, by Google (unit-test data was computed from them)
+
+See THIRD_PARTY_NOTICES.md for all components, their sources and changes.

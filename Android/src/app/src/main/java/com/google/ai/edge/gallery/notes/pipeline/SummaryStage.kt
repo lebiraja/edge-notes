@@ -1,0 +1,190 @@
+/*
+ * Copyright 2026 Lebi Raja
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.notes.pipeline
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import com.google.ai.edge.gallery.common.getModelStorageDir
+import com.google.ai.edge.gallery.notes.data.NotesRepository
+import com.google.ai.edge.gallery.notes.data.Recording
+import com.google.ai.edge.gallery.notes.data.Step
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.ModelInfo
+import com.google.ai.edge.litertlm.SamplerConfig
+import java.io.File
+
+private const val TAG = "NotesSummary"
+
+/** Step 3: summarize with a chat model the user downloaded in Edge Gallery's model manager. */
+class SummaryStage(private val context: Context, private val repository: NotesRepository) {
+  /** Returns false if no usable chat model is on the phone. */
+  suspend fun run(recording: Recording, onProgress: suspend (Float) -> Unit): Boolean {
+    val dao = repository.dao
+    val names = dao.getVoices().associate { it.id to it.label }
+    val lines =
+      dao
+        .getSegments(recording.id)
+        .filter { !it.text.isNullOrBlank() }
+        .map { "${it.voiceId?.let(names::get) ?: "Unknown"}: ${it.text}" }
+    if (lines.isEmpty()) {
+      dao.setSummary(recording.id, "No speech was found in this recording.")
+      dao.setStep(recording.id, Step.SUMMARIZED)
+      return true
+    }
+    val model = SummaryModels.selected(context) ?: return false
+    val engine = open(model)
+    try {
+      val chunks = SummaryPrompt.chunk(lines, CHUNK_TOKENS)
+      val reply =
+        if (chunks.size == 1) {
+          ask(engine, SummaryPrompt.whole(chunks[0]))
+        } else {
+          var notes =
+            chunks.mapIndexed { i, chunk ->
+              onProgress(i / (chunks.size + 1f))
+              ask(engine, SummaryPrompt.part(chunk, i + 1, chunks.size), PART_TOKENS)
+            }
+          // Very long recordings: condense the notes until they fit in one prompt.
+          while (SummaryPrompt.estimateTokens(notes.joinToString("\n")) > CHUNK_TOKENS) {
+            val groups = SummaryPrompt.chunk(notes, CHUNK_TOKENS)
+            if (groups.size >= notes.size) {
+              notes = notes.map { it.take(CHUNK_TOKENS * 3 / notes.size) }
+              break
+            }
+            notes = groups.mapIndexed { i, g -> ask(engine, SummaryPrompt.part(g, i + 1, groups.size), PART_TOKENS) }
+          }
+          ask(engine, SummaryPrompt.combine(notes))
+        }
+      val (title, body) = SummaryPrompt.parse(reply)
+      check(body.isNotBlank()) { "The model returned an empty summary" }
+      dao.setSummary(recording.id, body)
+      title?.let { dao.setAiTitle(recording.id, it) }
+      dao.setStep(recording.id, Step.SUMMARIZED)
+      return true
+    } finally {
+      engine.close()
+    }
+  }
+
+  private fun open(model: File): Engine {
+    // Models that can draft several words ahead write noticeably faster on the GPU.
+    val canDraft =
+      runCatching {
+          ModelInfo.from(model.path).use { it is ModelInfo.Llm && it.hasSpeculativeDecodingSupport() }
+        }
+        .getOrDefault(false)
+    val attempts =
+      listOfNotNull(
+        (Backend.GPU() to true).takeIf { canDraft },
+        Backend.GPU() to false,
+        Backend.CPU() to false,
+      )
+    attempts.forEachIndexed { i, (backend, draft) ->
+      try {
+        return start(model, backend, draft).also {
+          Log.i(TAG, "Using ${backend.name}, drafting ahead: $draft")
+        }
+      } catch (e: Exception) {
+        if (i == attempts.lastIndex) throw e
+        Log.w(TAG, "${backend.name} (drafting ahead: $draft) failed, trying the next option", e)
+      }
+    }
+    error("No way to run the model")
+  }
+
+  @OptIn(ExperimentalApi::class)
+  private fun start(model: File, backend: Backend, draft: Boolean): Engine {
+    val config = EngineConfig(modelPath = model.path, backend = backend, maxNumTokens = MAX_TOKENS)
+    val engine = Engine(config)
+    ExperimentalFlags.enableSpeculativeDecoding = draft
+    try {
+      engine.initialize()
+      return engine
+    } catch (e: Exception) {
+      runCatching { engine.close() }
+      throw e
+    } finally {
+      ExperimentalFlags.enableSpeculativeDecoding = false
+    }
+  }
+
+  private fun ask(engine: Engine, prompt: String, limit: Int = MAX_OUTPUT_TOKENS): String {
+    val started = SystemClock.elapsedRealtime()
+    val reply =
+      engine
+        .createConversation(
+          ConversationConfig(
+            systemInstruction = Contents.of(SummaryPrompt.SYSTEM),
+            samplerConfig = SamplerConfig(topK = 20, topP = 0.9, temperature = 0.3),
+          )
+        )
+        .use { it.sendMessage(prompt, maxOutputToken = limit).toString().trim() }
+    val ms = SystemClock.elapsedRealtime() - started
+    Log.i(TAG, "Read ${prompt.length} and wrote ${reply.length} characters in $ms ms")
+    return reply
+  }
+
+  private companion object {
+    const val MAX_TOKENS = 8192
+    const val MAX_OUTPUT_TOKENS = 1200
+    /** Notes on one part of a long recording. */
+    const val PART_TOKENS = 500
+    const val CHUNK_TOKENS = 6000
+  }
+}
+
+/** Chat models already downloaded through Edge Gallery that can write summaries. */
+object SummaryModels {
+  private const val PREFS = "notes"
+  private const val KEY = "summary_model"
+  private val NOT_CHAT =
+    listOf("embedding", "functiongemma", "garden", "mobile", "tts", "phonon", "kokoro", "asr", "parakeet")
+
+  fun available(context: Context): List<File> =
+    getModelStorageDir(context)
+      .walkTopDown()
+      .maxDepth(4)
+      .filter { it.extension == "litertlm" && it.length() > 400_000_000 }
+      .filter { f -> NOT_CHAT.none { f.path.lowercase().contains(it) } }
+      .sortedBy { rank(it.path.lowercase()) }
+      .toList()
+
+  fun selected(context: Context): File? {
+    val files = available(context)
+    val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+    return files.find { it.name == saved } ?: files.firstOrNull()
+  }
+
+  fun select(context: Context, file: File) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, file.name).apply()
+  }
+
+  private fun rank(path: String) =
+    when {
+      "gemma-4-e2b" in path || "gemma_4_e2b" in path -> 0
+      "gemma-4" in path || "gemma_4" in path -> 1
+      "gemma-3n" in path || "gemma_3n" in path -> 2
+      else -> 3
+    }
+}

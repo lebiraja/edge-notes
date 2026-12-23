@@ -1,5 +1,6 @@
 /*
  * Copyright 2025 Google LLC
+ * Modified in 2026 by Lebi Raja for Edge Notes.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,6 +15,7 @@
  * limitations under the License.
  */
 
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -33,7 +35,10 @@ android {
   compileSdk { this.version = release(37) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.google.aiedge.gallery"
+    // Own id: installs next to Google's Edge Gallery. Never change it, or updates lose all recordings.
+    applicationId = "app.edgenotes"
+    // -PtestCopy installs beside the real app, so long tests never touch real recordings.
+    if (project.hasProperty("testCopy")) applicationIdSuffix = ".test"
     minSdk = 31
     targetSdk = 37
     versionCode = 60
@@ -48,7 +53,24 @@ android {
 
     buildConfigField("String", "FEEDBACK_API_KEY", "\"\"")
 
+    // Phones need arm64 only. Pass -Pemulator to build for the x86_64 emulator instead.
+    ndk { abiFilters += if (project.hasProperty("emulator")) "x86_64" else "arm64-v8a" }
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  // The permanent key lives outside the repo. Updates only install over the app (and keep its data)
+  // when signed with this same key, so debug and release both use it.
+  val signingDir = rootProject.file("../../../signing")
+  val signingFile = signingDir.resolve("keystore.properties")
+  if (signingFile.exists()) {
+    val props = Properties().apply { signingFile.inputStream().use { load(it) } }
+    signingConfigs.getByName("debug") {
+      storeFile = signingDir.resolve("edgenotes.jks")
+      storePassword = props.getProperty("storePassword")
+      keyAlias = props.getProperty("keyAlias")
+      keyPassword = props.getProperty("storePassword")
+    }
   }
 
   buildTypes {
@@ -66,6 +88,7 @@ android {
     compose = true
     buildConfig = true
   }
+  androidResources { noCompress += "onnx" }
   packaging { jniLibs { pickFirsts.add("**/liblitertlm_jni.so") } }
 }
 
@@ -76,7 +99,16 @@ kotlin {
   }
 }
 
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
+  // Notes: recording, speakers and transcription.
+  implementation(files("libs/sherpa-onnx-static-2.0.4.aar"))
+  implementation(libs.onnxruntime.android)
+  implementation(libs.room.runtime)
+  implementation(libs.room.ktx)
+  ksp(libs.room.compiler)
+
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)

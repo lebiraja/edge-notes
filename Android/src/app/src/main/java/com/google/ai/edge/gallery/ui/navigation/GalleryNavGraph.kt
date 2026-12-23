@@ -1,5 +1,6 @@
 /*
  * Copyright 2025 Google LLC
+ * Modified in 2026 by Lebi Raja for Edge Notes.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -84,6 +85,11 @@ import com.google.ai.edge.gallery.data.ModelSelectionTarget
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.isLegacyTasks
 import com.google.ai.edge.gallery.firebaseAnalytics
+import com.google.ai.edge.gallery.notes.ui.NotesHomeScreen
+import com.google.ai.edge.gallery.notes.ui.NotesViewModel
+import com.google.ai.edge.gallery.notes.ui.RecordingScreen
+import com.google.ai.edge.gallery.notes.ui.SpeechModelsScreen
+import com.google.ai.edge.gallery.notes.ui.VoicesScreen
 import com.google.ai.edge.gallery.ui.benchmark.BenchmarkScreen
 import com.google.ai.edge.gallery.ui.common.ErrorDialog
 import com.google.ai.edge.gallery.ui.common.LocalTestAllowlistDialog
@@ -106,6 +112,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private const val TAG = "AGGalleryNavGraph"
+private const val ROUTE_NOTES = "notes"
+private const val ROUTE_RECORDING = "notes_recording"
+private const val ROUTE_VOICES = "notes_voices"
+private const val ROUTE_SPEECH = "notes_speech"
 private const val ROUTE_HOMESCREEN = "homepage"
 private const val ROUTE_MODEL_LIST = "model_list"
 private const val ROUTE_MODEL = "route_model"
@@ -173,6 +183,7 @@ fun GalleryNavHost(
   modifier: Modifier = Modifier,
   modelManagerViewModel: ModelManagerViewModel,
   tosViewModel: TosViewModel = hiltViewModel(),
+  notesViewModel: NotesViewModel = hiltViewModel(),
 ) {
   val lifecycleOwner = LocalLifecycleOwner.current
   var pickedTask by remember { mutableStateOf<Task?>(null) }
@@ -210,11 +221,54 @@ fun GalleryNavHost(
 
   NavHost(
     navController = navController,
-    startDestination = ROUTE_HOMESCREEN,
+    startDestination = ROUTE_NOTES,
     enterTransition = { EnterTransition.None },
     exitTransition = { ExitTransition.None },
   ) {
-    // Home screen.
+    // Notes: the app's own home, recordings, voices and speech languages.
+    composable(route = ROUTE_NOTES) {
+      NotesHomeScreen(
+        viewModel = notesViewModel,
+        onOpen = { navController.navigate("$ROUTE_RECORDING/$it") },
+        onVoices = { navController.navigate(ROUTE_VOICES) },
+        onSpeechModels = { navController.navigate(ROUTE_SPEECH) },
+        onEdgeGallery = { navController.navigate(ROUTE_HOMESCREEN) },
+        onChatModels = { navController.navigate(ROUTE_MODEL_MANAGER) },
+      )
+    }
+    composable(
+      route = "$ROUTE_RECORDING/{id}",
+      arguments = listOf(navArgument("id") { type = NavType.LongType }),
+      enterTransition = { slideEnter() },
+      exitTransition = { slideExit() },
+    ) { entry ->
+      RecordingScreen(
+        id = entry.arguments?.getLong("id") ?: 0,
+        viewModel = notesViewModel,
+        onBack = { navController.navigateUp() },
+        onSpeechModels = { navController.navigate(ROUTE_SPEECH) },
+        onChatModels = { navController.navigate(ROUTE_MODEL_MANAGER) },
+      )
+    }
+    composable(
+      route = ROUTE_VOICES,
+      enterTransition = { slideEnter() },
+      exitTransition = { slideExit() },
+    ) {
+      VoicesScreen(viewModel = notesViewModel, onBack = { navController.navigateUp() })
+    }
+    composable(
+      route = ROUTE_SPEECH,
+      enterTransition = { slideEnter() },
+      exitTransition = { slideExit() },
+    ) {
+      SpeechModelsScreen(
+        onBack = { navController.navigateUp() },
+        onChatModels = { navController.navigate(ROUTE_MODEL_MANAGER) },
+      )
+    }
+
+    // Edge Gallery home screen.
     composable(route = ROUTE_HOMESCREEN) {
       HomeScreen(
         modelManagerViewModel = modelManagerViewModel,
@@ -656,7 +710,7 @@ fun GalleryNavHost(
       when (target) {
         is GalleryDeepLinkTarget.OpenModelManager -> {
           navController.navigate(modelManagerRoute(target.entry)) {
-            popUpTo(ROUTE_HOMESCREEN) { inclusive = false }
+            popUpTo(ROUTE_NOTES) { inclusive = false }
           }
         }
         is GalleryDeepLinkTarget.OpenTask -> {
@@ -664,12 +718,12 @@ fun GalleryNavHost(
             navController.navigate(
               modelManagerRoute(ModelManagerEntry.FocusModel(modelName = target.modelName))
             ) {
-              popUpTo(ROUTE_HOMESCREEN) { inclusive = false }
+              popUpTo(ROUTE_NOTES) { inclusive = false }
             }
             navController.navigate(modelRoute(target.taskId, target.modelName, target.query))
           } else {
             navController.navigate(modelRoute(target.taskId, target.modelName, target.query)) {
-              popUpTo(ROUTE_HOMESCREEN) { inclusive = false }
+              popUpTo(ROUTE_NOTES) { inclusive = false }
             }
           }
         }

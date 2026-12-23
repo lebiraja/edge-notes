@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?><!--
  Copyright 2025 Google LLC
+ Modified in 2026 by Lebi Raja for Edge Notes.
 
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
@@ -25,6 +26,12 @@
              its atomic-write temp file from cloud backup; its AndroidKeyStore key is device-bound. -->
         <exclude domain="file" path="datastore/user_data.pb" />
         <exclude domain="file" path="datastore/user_data.pb.tmp" />
+        <!-- Recordings, transcripts and voiceprints never leave the phone through the cloud. -->
+        <exclude domain="file" path="recordings/" />
+        <exclude domain="file" path="voices/" />
+        <exclude domain="database" path="notes.db" />
+        <exclude domain="database" path="notes.db-wal" />
+        <exclude domain="database" path="notes.db-shm" />
     </cloud-backup>
     <device-transfer>
         <!-- Exclude device-bound on-device inference cache directory from device transfer. -->

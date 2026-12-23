@@ -1,0 +1,42 @@
+# How it works
+
+The recorder lives in `Android/src/app/src/main/java/com/google/ai/edge/gallery/notes`. The rest is Edge Gallery with small changes to navigation, the manifest and the build.
+
+| Package | Contents |
+| :--- | :--- |
+| `notes` | `NotesService` (records and runs the pipeline), `RecordActivity` (what a button hold opens) |
+| `assist` | Makes the app selectable as the phone's assistant |
+| `audio` | Microphone, WAV files, import |
+| `pipeline` | Speakers, transcription, summary |
+| `data` | Room database and files |
+| `export` | PDF |
+| `ui` | Screens, edge glow |
+
+## Pipeline
+
+Only one large step is in memory at a time. Each finished step is saved, so work continues after a crash or restart.
+
+1. **Record.** The camcorder microphone mode at 48 kHz stereo, saved as 16 kHz mono WAV. In our phone test it picked up speech about 200 times stronger than the voice-recognition mode.
+2. **Find speakers** (`SpeakerStage`, `SpeakerBatch`). Ten-second windows, each overlapping the next by half, go through pyannote segmentation in batches. CAM++ makes a voiceprint for each voice in each window, and all voiceprints are grouped at once. WeSpeaker then merges duplicates and matches named voices (`SpeakerLinker`).
+3. **Transcribe** (`TranscribeStage`, `SpeechBlend`). The English model and one Indian-language model both read the audio. The more confident one is used moment by moment, with a cost for switching, so English words inside Tamil speech stay in English.
+   The Indian language is chosen per speaker, by a vote between the language detector and how well each model fits (`LanguageVote`). Only a sample of each speaker is read in every enabled language.
+4. **Summarise** (`SummaryStage`, `SummaryPrompt`). The transcript goes to a chat model through LiteRT-LM, on the GPU if possible and otherwise the CPU. Long meetings are split, each part becomes short notes, and the notes are combined.
+
+## Storage
+
+| What | Where |
+| :--- | :--- |
+| Audio and voice samples | `files/recordings`, `files/voices`, private to the app |
+| Transcripts, summaries, voiceprints | `notes.db`, private to the app |
+| Downloaded models | `Android/data/app.edgenotes/files` |
+
+## Lock screen
+
+As the assistant app, `NotesAssistantService` is called when power is held, including on the lock screen. It opens `RecordActivity`, a see-through window that toggles recording. It shows no past notes, because anyone can see a lock screen.
+
+## Measured accuracy
+
+Small tests during development, so treat them as rough:
+
+- Ten made-up meetings of one to eight people: the right number of people in nine, with about 86% of speech given to the right person.
+- Picking the language of 160 single clips: 154 right.

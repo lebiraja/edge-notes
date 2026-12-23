@@ -1,0 +1,20 @@
+# Changes
+
+## 2026-12-23: first public version
+
+Based on Google AI Edge Gallery 1.0.25 (commit `8f9a716b`).
+
+Added
+- Recorder with a power-button hold, lock-screen controls and an edge glow
+- Transcription in six languages, with English mixed into the others
+- Speaker separation, and voices that keep their names between recordings
+- English summaries, including long meetings summarised in parts
+- PDF and text export, audio import
+- Recovery: each finished step is saved, and recording stops safely when storage runs out
+
+Changed from Edge Gallery
+- The app opens on Notes; Edge Gallery's home is in the side menu
+- App id `app.edgenotes` and name "Edge Notes", so both apps can be installed
+- arm64 only by default
+- Recordings, transcripts and voiceprints are excluded from cloud backup
+- Removed Google's Pages, benchmark and discussion workflows; moved its documents to `docs/upstream`

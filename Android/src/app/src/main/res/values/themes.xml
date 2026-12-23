@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
  Copyright 2025 Google LLC
+ Modified in 2026 by Lebi Raja for Edge Notes.
 
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
@@ -17,6 +18,13 @@
 
 <resources xmlns:tools="http://schemas.android.com/tools">
   <style name="Theme.Gallery" parent="android:Theme.Material.Light.NoActionBar" />
+  <!-- See-through window for the recorder that holding power opens. -->
+  <style name="Theme.Gallery.Recorder" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:windowAnimationStyle">@null</item>
+  </style>
   <style name="Theme.Gallery.SplashScreen" parent="Theme.SplashScreen">
       <!-- Need to match surfaceLight in Colors.kt -->
       <item name="windowSplashScreenBackground">#FFFFFFFF</item>
