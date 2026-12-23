@@ -1,17 +1,8 @@
 name: Build Android APK
 
+# Runs only when started by hand from the Actions tab.
 on:
   workflow_dispatch:
-  push:
-    branches: [ "main" ]
-    paths:
-      - 'Android/**'
-      - '.github/workflows/build_android.yaml'
-  pull_request:
-    branches: [ "main" ]
-    paths:
-      - 'Android/**'
-      - '.github/workflows/build_android.yaml'
 
 permissions:
   contents: read
