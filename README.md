@@ -1,12 +1,14 @@
 # Edge Notes
 
+**A fork of [Google AI Edge Gallery](https://github.com/google-ai-edge/gallery)** that adds an offline meeting recorder.
+
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-An Android meeting recorder that transcribes, tells speakers apart and writes a summary, all on the phone. It is built on top of [Google AI Edge Gallery](https://github.com/google-ai-edge/gallery), and every Edge Gallery feature is still in the app.
+An Android meeting recorder that transcribes, tells speakers apart and writes a summary, all on the phone. Every Edge Gallery feature is still in the app.
 
 Hold the power button to start recording, even when the phone is locked. Hold it again to stop.
 
-> Edge Notes is an independent project. It is not made, endorsed or supported by Google.
+> Edge Notes is an independent fork. It is not made, endorsed or supported by Google.
 
 | Starting | Recording, unlocked | Recording, locked |
 | :---: | :---: | :---: |
