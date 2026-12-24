@@ -33,13 +33,25 @@ There is nothing to switch on. If a recording is 5 minutes or shorter and one pe
 
 To turn an older short recording into a memo, use **Summarize again** in its menu.
 
+## Diary
+
+Open **Diary** in the menu and tap **Record**, or tap the "How was your day?" reminder. Talk for as long as you like, in any of the languages. The entry is written in English as if you had typed it, and the audio and the original words stay in the entry.
+
+- **Reminder.** It asks at 9 pm every day, unless that day already has an entry. Tap the reminder time on the Diary page to change it or turn it off. Tapping the reminder starts recording straight away.
+- **Days.** Coloured days have entries. Anything recorded before 4 in the morning counts as the day before.
+- **Your week.** After a week with at least two entries, a short story of the week appears under its days. It is written when you record on Sunday, or the next time you open the app after the week ends. It is written again if you change that week's entries.
+- **Lock.** The diary opens with the phone's fingerprint, face or PIN, and locks again after a minute away from the app. If the phone has no screen lock, the diary is not locked.
+- **Moving.** In a recording's menu (⋮), use **Move to diary** or **Move to Notes**. The text is written again to suit.
+
+Holding power always makes a normal recording, not a diary entry.
+
 ## Voices
 
 New people appear as Speaker 1, Speaker 2 and so on. Tap a speaker in a transcript, or open **Voices** in the menu, listen to the sample and type a name. The name is used in this recording and in later ones where the voice matches.
 
 ## Recording menu (⋮)
 
-Rename, Save as PDF, Share PDF, Share text, Summarize again, Transcribe again and Delete. Use **Transcribe again** after changing languages.
+Rename, Save as PDF, Share PDF, Share text, Move to diary, Summarize again, Transcribe again and Delete. Use **Transcribe again** after changing languages.
 
 ## Updating and removing
 
