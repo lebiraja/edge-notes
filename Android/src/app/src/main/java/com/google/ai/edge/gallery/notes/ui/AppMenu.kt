@@ -86,8 +86,11 @@ fun AppMenu(
                   description = item.description,
                   icon = item.icon,
                   onClick = {
-                    scope.launch { drawer.close() }
-                    if (item != current) onPick(item)
+                    scope.launch {
+                      // Leaving first would cut this short, and the menu would be open on return.
+                      drawer.close()
+                      if (item != current) onPick(item)
+                    }
                   },
                   modifier =
                     Modifier.weight(1f)
