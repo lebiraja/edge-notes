@@ -67,12 +67,12 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
           SummaryPrompt.diaryReply(
             parts.mapIndexed { i, part ->
               onProgress(i / parts.size.toFloat())
-              ask(engine, SummaryPrompt.diaryEntry(part), system = SummaryPrompt.DIARY_SYSTEM)
+              askInEnglish(engine, SummaryPrompt.diaryEntry(part), SummaryPrompt.DIARY_SYSTEM)
             }
           )
         } else if (memo) {
           val text = segments.joinToString("\n") { it.text.orEmpty() }
-          val note = ask(engine, SummaryPrompt.memoNote(text), system = SummaryPrompt.MEMO_SYSTEM)
+          val note = askInEnglish(engine, SummaryPrompt.memoNote(text), SummaryPrompt.MEMO_SYSTEM)
           onProgress(0.5f)
           val tasks = ask(engine, SummaryPrompt.memoTasks(text), system = SummaryPrompt.MEMO_SYSTEM)
           SummaryPrompt.memoReply(note, tasks)
@@ -168,6 +168,12 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
     } finally {
       ExperimentalFlags.enableSpeculativeDecoding = false
     }
+  }
+
+  private fun askInEnglish(engine: Engine, prompt: String, system: String): String {
+    val reply = ask(engine, prompt, system = system)
+    if (SummaryPrompt.isEnglish(reply)) return reply
+    return ask(engine, SummaryPrompt.translate(reply), system = system)
   }
 
   private fun ask(

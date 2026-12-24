@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,6 +76,15 @@ class DiaryTest {
       listOf(monday.toEpochDay() - 7, monday.toEpochDay()),
       due(listOf(-7, -6, 0, 1), today = 9),
     )
+  }
+
+  @Test
+  fun entryLeftInItsOwnLanguageIsNoticed() {
+    // What the app wrote for a Tamil entry before this check.
+    assertFalse(SummaryPrompt.isEnglish("TITLE: Chemistry Idea\nஇது வேதியியல் என அழைக்கப்படுகிறது"))
+    assertFalse(SummaryPrompt.isEnglish("आज सुबह दादी से मिलने गया"))
+    assertTrue(SummaryPrompt.isEnglish("I went to the temple with அம்மா this morning. It rained."))
+    assertTrue(SummaryPrompt.isEnglish(""))
   }
 
   @Test

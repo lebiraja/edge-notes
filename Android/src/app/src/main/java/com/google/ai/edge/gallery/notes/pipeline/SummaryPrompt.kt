@@ -59,14 +59,14 @@ object SummaryPrompt {
       "words are often spelled in Indian scripts, and some words are misheard. Use only what was said."
 
   private const val DIARY_ENTRY =
-    "Write this as a diary entry in the first person, in the speaker's own simple words, in short " +
+    "Write this as a diary entry in English, in the first person, in simple words and short " +
       "paragraphs. Drop filler words and repeats. Keep every event, name, number, place and feeling " +
       "they mention. People correct themselves while talking: the last version they say is the right " +
       "one, so write only that and never mention the earlier one. Do not add feelings, lessons, " +
       "advice or a closing line that they did not say.\n" +
       "Example transcript: um we met at the park no the beach and Ravi paid fifty no sixty rupees\n" +
       "Example reply:\nTITLE: Meeting at the beach\nWe met at the beach. Ravi paid sixty rupees.\n" +
-      "Start with TITLE: and a specific title of at most 7 words. Write only the entry."
+      "Start with TITLE: and a specific title of at most 7 words. Write only the entry, all in English."
 
   private const val DIARY_WEEK =
     "Below are someone's diary entries from one week. Write the story of their week in the first " +
@@ -76,6 +76,21 @@ object SummaryPrompt {
       "rest briefly. Leave out small details like prices. Use only what the entries say: no invented " +
       "events, feelings, lessons or advice.\n" +
       "Start with TITLE: and a specific title of at most 7 words. Write only the story."
+
+  fun translate(text: String) =
+    "Translate this into simple English. Keep the TITLE: line, the paragraphs, and every name and " +
+      "number. Write only the translation.\n\n$text"
+
+  /** False if a good part of [text] is in an Indian script: small models sometimes copy the input. */
+  fun isEnglish(text: String): Boolean {
+    val letters = text.count { it.isLetter() }
+    return text.count { it.isLetter() && it in INDIAN_SCRIPTS } <= letters * MAX_OTHER_SCRIPT
+  }
+
+  /** Devanagari to Malayalam. */
+  private val INDIAN_SCRIPTS = '\u0900'..'\u0D7F'
+  /** Leaves room for a quoted word or name. */
+  private const val MAX_OTHER_SCRIPT = 0.1
 
   fun diaryEntry(transcript: String) = "$DIARY_ENTRY\n\nTranscript:\n$transcript"
 
