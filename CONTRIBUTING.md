@@ -13,7 +13,7 @@ Bug reports and pull requests are welcome.
 **Rules that protect people's recordings**
 - Never change the `applicationId`.
 - When a table changes, raise the version in `NotesDatabase.kt`, add a migration and commit the new schema file.
-- Nothing recorded, transcribed or summarised may leave the phone unless the user shares it.
+- Nothing recorded, transcribed or summarised may leave the phone unless the user shares it. The one exception is `NotesProvider`, which lets Remote It Up copy notes to the user's own laptop. It must never show the diary.
 
 **Adding a model or dataset.** Its licence must allow redistribution and commercial use. Add it to `THIRD_PARTY_NOTICES.md` in the same pull request.
 
