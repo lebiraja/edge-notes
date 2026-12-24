@@ -99,8 +99,11 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
    */
   suspend fun removeDiaryFromVoices() = withContext(Dispatchers.IO) {
     val voices = dao.getVoices().associateBy { it.id }
-    for (id in dao.diaryVoices()) {
-      voiceSample(id).delete()
+    for ((id, since) in dao.diaryVoices()) {
+      val sample = voiceSample(id)
+      // A clip saved before the first entry was recorded cannot be from the diary.
+      if (sample.exists() && sample.lastModified() < since) continue
+      sample.delete()
       val spoken = dao.longestInNotes(id)
       val source = spoken?.let { dao.getRecording(it.recordingId) }
       if (source != null) {

@@ -113,6 +113,9 @@ data class Voice(
   override fun hashCode() = id.hashCode()
 }
 
+/** A voice linked to diary entries, and when the first of them was recorded. */
+data class DiaryVoice(val voiceId: Long, val since: Long)
+
 @Dao
 interface NotesDao {
   @Query("SELECT * FROM recordings WHERE diaryDay IS NULL ORDER BY createdAt DESC")
@@ -192,12 +195,12 @@ interface NotesDao {
 
   @Query("DELETE FROM segments WHERE recordingId = :id") suspend fun deleteSegments(id: Long)
 
-  /** Voices linked to diary entries. */
   @Query(
-    "SELECT DISTINCT voiceId FROM segments WHERE voiceId IS NOT NULL AND recordingId IN " +
-      "(SELECT id FROM recordings WHERE diaryDay IS NOT NULL)"
+    "SELECT s.voiceId AS voiceId, MIN(r.createdAt) AS since FROM segments s " +
+      "JOIN recordings r ON r.id = s.recordingId " +
+      "WHERE r.diaryDay IS NOT NULL AND s.voiceId IS NOT NULL GROUP BY s.voiceId"
   )
-  suspend fun diaryVoices(): List<Long>
+  suspend fun diaryVoices(): List<DiaryVoice>
 
   @Query(
     "UPDATE segments SET voiceId = NULL WHERE recordingId IN " +
