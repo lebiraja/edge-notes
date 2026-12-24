@@ -85,6 +85,7 @@ import com.google.ai.edge.gallery.data.ModelSelectionTarget
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.isLegacyTasks
 import com.google.ai.edge.gallery.firebaseAnalytics
+import com.google.ai.edge.gallery.notes.ui.MenuItem
 import com.google.ai.edge.gallery.notes.ui.NotesHomeScreen
 import com.google.ai.edge.gallery.notes.ui.NotesViewModel
 import com.google.ai.edge.gallery.notes.ui.RecordingScreen
@@ -98,6 +99,7 @@ import com.google.ai.edge.gallery.ui.common.OnAppBackgroundedEffect
 import com.google.ai.edge.gallery.ui.common.chat.ModelDownloadStatusInfoPanel
 import com.google.ai.edge.gallery.ui.common.tos.TosViewModel
 import com.google.ai.edge.gallery.ui.home.HomeScreen
+import com.google.ai.edge.gallery.ui.home.SettingsDialog
 import com.google.ai.edge.gallery.ui.modelmanager.GlobalModelManager
 import com.google.ai.edge.gallery.ui.modelmanager.MODEL_ALLOWLIST_TEST_FILE_PATH
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManager
@@ -219,6 +221,32 @@ fun GalleryNavHost(
   // Don't keep playing a voice preview after the app leaves the foreground.
   OnAppBackgroundedEffect { modelManagerViewModel.stopActiveVoicePreview() }
 
+  var showSettings by remember { mutableStateOf(false) }
+  // Home screens replace each other, so back always leads to Notes and then out of the app.
+  fun openHome(route: String) =
+    navController.navigate(route) {
+      popUpTo(ROUTE_NOTES)
+      launchSingleTop = true
+    }
+  fun openMenuItem(item: MenuItem) {
+    when (item) {
+      MenuItem.NOTES -> openHome(ROUTE_NOTES)
+      MenuItem.CHAT -> openHome(ROUTE_HOMESCREEN)
+      MenuItem.VOICES -> navController.navigate(ROUTE_VOICES)
+      MenuItem.SPEECH -> navController.navigate(ROUTE_SPEECH)
+      MenuItem.MODELS -> navController.navigate(ROUTE_MODEL_MANAGER)
+      MenuItem.SETTINGS -> showSettings = true
+    }
+  }
+  if (showSettings) {
+    SettingsDialog(
+      curThemeOverride = modelManagerViewModel.readThemeOverride(),
+      curFirebaseAnalytics = modelManagerViewModel.readFirebaseAnalytics(),
+      modelManagerViewModel = modelManagerViewModel,
+      onDismissed = { showSettings = false },
+    )
+  }
+
   NavHost(
     navController = navController,
     startDestination = ROUTE_NOTES,
@@ -230,10 +258,7 @@ fun GalleryNavHost(
       NotesHomeScreen(
         viewModel = notesViewModel,
         onOpen = { navController.navigate("$ROUTE_RECORDING/$it") },
-        onVoices = { navController.navigate(ROUTE_VOICES) },
-        onSpeechModels = { navController.navigate(ROUTE_SPEECH) },
-        onEdgeGallery = { navController.navigate(ROUTE_HOMESCREEN) },
-        onChatModels = { navController.navigate(ROUTE_MODEL_MANAGER) },
+        onMenu = ::openMenuItem,
       )
     }
     composable(
@@ -283,7 +308,7 @@ fun GalleryNavHost(
             Bundle().apply { putString("capability_name", task.id) },
           )
         },
-        onModelsClicked = { navController.navigate(ROUTE_MODEL_MANAGER) },
+        onMenu = ::openMenuItem,
         onNotificationsClicked = { navController.navigate(ROUTE_NOTIFICATIONS) },
         modifier = modifier,
       )
