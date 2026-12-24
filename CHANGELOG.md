@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- One side menu on every home screen, with Notes and Settings always in it and the open page highlighted
+
 ## 2026-12-23: first public version
 
 Based on Google AI Edge Gallery 1.0.25 (commit `8f9a716b`).

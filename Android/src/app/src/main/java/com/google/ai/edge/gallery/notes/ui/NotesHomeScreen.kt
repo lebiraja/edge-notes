@@ -20,7 +20,6 @@ package com.google.ai.edge.gallery.notes.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -36,12 +35,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ListAlt
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DrawerValue
@@ -50,8 +45,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -69,9 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,7 +72,6 @@ import com.google.ai.edge.gallery.data.AppBarAction
 import com.google.ai.edge.gallery.data.AppBarActionType
 import com.google.ai.edge.gallery.notes.data.Recording
 import com.google.ai.edge.gallery.notes.data.RecordingStatus
-import com.google.ai.edge.gallery.ui.home.SquareDrawerItem
 import com.google.ai.edge.gallery.ui.theme.customColors
 import java.text.DateFormat
 import java.util.Date
@@ -92,10 +82,7 @@ import kotlinx.coroutines.launch
 fun NotesHomeScreen(
   viewModel: NotesViewModel,
   onOpen: (Long) -> Unit,
-  onVoices: () -> Unit,
-  onSpeechModels: () -> Unit,
-  onEdgeGallery: () -> Unit,
-  onChatModels: () -> Unit,
+  onMenu: (MenuItem) -> Unit,
 ) {
   val context = LocalContext.current
   val recordings by viewModel.recordings.collectAsState()
@@ -122,38 +109,8 @@ fun NotesHomeScreen(
       viewModel.message.value = null
     }
   }
-  BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
 
-  fun go(action: () -> Unit) {
-    scope.launch { drawer.close() }
-    action()
-  }
-
-  ModalNavigationDrawer(
-    drawerState = drawer,
-    drawerContent = {
-      ModalDrawerSheet {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            DrawerCard("Voices", "Name the people you record", Icons.Rounded.RecordVoiceOver, 0) {
-              go(onVoices)
-            }
-            DrawerCard("Speech", "Transcription languages", Icons.Rounded.Translate, 1) {
-              go(onSpeechModels)
-            }
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            DrawerCard("AI chat", "All Edge Gallery features", Icons.Rounded.AutoAwesome, 2) {
-              go(onEdgeGallery)
-            }
-            DrawerCard("Models", "Download and swap chat models", Icons.AutoMirrored.Rounded.ListAlt, 3) {
-              go(onChatModels)
-            }
-          }
-        }
-      }
-    },
-  ) {
+  AppMenu(drawer, MenuItem.NOTES, onMenu) {
     Scaffold(
       topBar = {
         GalleryTopAppBar(
@@ -233,24 +190,6 @@ fun NotesHomeScreen(
       }
     }
   }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.DrawerCard(
-  label: String,
-  description: String,
-  icon: ImageVector,
-  color: Int,
-  onClick: () -> Unit,
-) {
-  SquareDrawerItem(
-    label = label,
-    description = description,
-    icon = icon,
-    onClick = onClick,
-    modifier = Modifier.weight(1f),
-    iconBrush = Brush.linearGradient(MaterialTheme.customColors.taskBgGradientColors[color]),
-  )
 }
 
 @Composable
