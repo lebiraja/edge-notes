@@ -24,6 +24,33 @@ object SummaryPrompt {
       "spelled in Indian scripts, and some words are misheard. Use only what the transcript says. " +
       "If something is unclear, say so instead of guessing. Keep speaker names exactly as given."
 
+  /** For a note someone records for themselves. */
+  const val MEMO_SYSTEM =
+    "You turn a spoken memo into a clean written note in English. The transcript comes from speech " +
+      "recognition and may be in Tamil, Malayalam, Telugu, Kannada, Hindi, English or a mix. English " +
+      "words are often spelled in Indian scripts, and some words are misheard. Use only what was said."
+
+  // Two small questions: asked for everything at once, a phone-sized model drops tasks.
+  private const val MEMO_NOTE =
+    "Rewrite this memo in the first person, the way its speaker would have typed it, in short " +
+      "paragraphs. Drop filler words and repeats. Keep every name, number, date, time and place. " +
+      "People correct themselves while talking: the last version they say is the right one, so write " +
+      "only that and never mention the earlier one. Do not add anything that was not said.\n" +
+      "Example memo: um it costs fifty no sixty dollars and we meet in hall one sorry hall two\n" +
+      "Example reply:\nTITLE: Cost and meeting place\nIt costs sixty dollars. We meet in hall two.\n" +
+      "Start with TITLE: and a specific title of at most 7 words. Write only the note."
+
+  private const val MEMO_TASKS =
+    "List everything the speaker of this memo needs to do or buy. Write one line starting with - for " +
+      "each, in English, with its deadline if stated. Include the ones without a deadline. If the " +
+      "speaker corrects themselves, use only the last version. If there is nothing to do, reply NONE. " +
+      "Ideas, wishes, opinions and facts are not tasks. Use only words like need to, have to, must, " +
+      "should, buy, call or remember as a sign of a task.\n" +
+      "Example memo: I have to tell Priya by Monday no Tuesday and book the hall the food was great\n" +
+      "Example reply:\n- Tell Priya by Tuesday\n- Book the hall\n" +
+      "Example memo: I visited the new shop the coffee is ninety rupees what if we met there every week\n" +
+      "Example reply:\nNONE"
+
   private const val FORMAT =
     "Reply in English using exactly this layout, and leave out a section that has nothing in it:\n" +
       "TITLE: a specific title of at most 7 words\n" +
@@ -35,6 +62,40 @@ object SummaryPrompt {
       "Write only the notes, with no comments about how you made them."
 
   fun whole(transcript: String) = "$FORMAT\n\nTranscript:\n$transcript"
+
+  fun memoNote(transcript: String) = "$MEMO_NOTE\n\nMemo:\n$transcript"
+
+  fun memoTasks(transcript: String) = "$MEMO_TASKS\n\nMemo:\n$transcript"
+
+  /** Joins the two memo replies, keeping only real list lines from [tasks]. */
+  fun memoReply(note: String, tasks: String): String {
+    val list =
+      tasks
+        .lines()
+        .map { it.trim() }
+        .filter { it.startsWith("- ") || it.startsWith("* ") }
+        .map { "- " + it.drop(2).trim() }
+        .filter { it.length > 2 && !it.drop(2).trim('.', ' ').equals("none", ignoreCase = true) }
+        .distinct()
+    if (list.isEmpty()) return note.trim()
+    return note.trim() + "\n\n## To do\n" + list.joinToString("\n")
+  }
+
+  /**
+   * True for a short recording where one person does nearly all the talking. A little speech from
+   * someone else is allowed, since a cough or a passer-by can be heard as another voice.
+   *
+   * @param speech each piece's voice and length. A null voice was too short to recognise.
+   */
+  fun isMemo(durationMs: Long, speech: List<Pair<Long?, Long>>): Boolean {
+    if (durationMs > MEMO_MAX_MS) return false
+    val byVoice = speech.filter { it.first != null }.groupBy({ it.first }, { it.second })
+    val total = byVoice.values.sumOf { it.sum() }
+    return total > 0 && byVoice.values.maxOf { it.sum() } >= total * MEMO_MAIN_VOICE
+  }
+
+  private const val MEMO_MAX_MS = 5 * 60_000L
+  private const val MEMO_MAIN_VOICE = 0.9
 
   fun part(transcript: String, index: Int, count: Int) =
     "This is part $index of $count of a transcript. In English, write at most 12 bullets of one short " +

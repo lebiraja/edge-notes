@@ -42,11 +42,11 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
   suspend fun run(recording: Recording, onProgress: suspend (Float) -> Unit): Boolean {
     val dao = repository.dao
     val names = dao.getVoices().associate { it.id to it.label }
+    val segments = dao.getSegments(recording.id).filter { !it.text.isNullOrBlank() }
+    val memo =
+      SummaryPrompt.isMemo(recording.durationMs, segments.map { it.voiceId to it.endMs - it.startMs })
     val lines =
-      dao
-        .getSegments(recording.id)
-        .filter { !it.text.isNullOrBlank() }
-        .map { "${it.voiceId?.let(names::get) ?: "Unknown"}: ${it.text}" }
+      segments.map { "${it.voiceId?.let(names::get) ?: "Unknown"}: ${it.text}" }
     if (lines.isEmpty()) {
       dao.setSummary(recording.id, "No speech was found in this recording.")
       dao.setStep(recording.id, Step.SUMMARIZED)
@@ -57,7 +57,13 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
     try {
       val chunks = SummaryPrompt.chunk(lines, CHUNK_TOKENS)
       val reply =
-        if (chunks.size == 1) {
+        if (memo) {
+          val text = segments.joinToString("\n") { it.text.orEmpty() }
+          val note = ask(engine, SummaryPrompt.memoNote(text), system = SummaryPrompt.MEMO_SYSTEM)
+          onProgress(0.5f)
+          val tasks = ask(engine, SummaryPrompt.memoTasks(text), system = SummaryPrompt.MEMO_SYSTEM)
+          SummaryPrompt.memoReply(note, tasks)
+        } else if (chunks.size == 1) {
           ask(engine, SummaryPrompt.whole(chunks[0]))
         } else {
           var notes =
@@ -129,13 +135,18 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
     }
   }
 
-  private fun ask(engine: Engine, prompt: String, limit: Int = MAX_OUTPUT_TOKENS): String {
+  private fun ask(
+    engine: Engine,
+    prompt: String,
+    limit: Int = MAX_OUTPUT_TOKENS,
+    system: String = SummaryPrompt.SYSTEM,
+  ): String {
     val started = SystemClock.elapsedRealtime()
     val reply =
       engine
         .createConversation(
           ConversationConfig(
-            systemInstruction = Contents.of(SummaryPrompt.SYSTEM),
+            systemInstruction = Contents.of(system),
             samplerConfig = SamplerConfig(topK = 20, topP = 0.9, temperature = 0.3),
           )
         )

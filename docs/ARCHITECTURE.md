@@ -20,7 +20,7 @@ Only one large step is in memory at a time. Each finished step is saved, so work
 2. **Find speakers** (`SpeakerStage`, `SpeakerBatch`). Ten-second windows, each overlapping the next by half, go through pyannote segmentation in batches. CAM++ makes a voiceprint for each voice in each window, and all voiceprints are grouped at once. WeSpeaker then merges duplicates and matches named voices (`SpeakerLinker`).
 3. **Transcribe** (`TranscribeStage`, `SpeechBlend`). The English model and one Indian-language model both read the audio. The more confident one is used moment by moment, with a cost for switching, so English words inside Tamil speech stay in English.
    The Indian language is chosen per speaker, by a vote between the language detector and how well each model fits (`LanguageVote`). Only a sample of each speaker is read in every enabled language.
-4. **Summarise** (`SummaryStage`, `SummaryPrompt`). The transcript goes to a chat model through LiteRT-LM, on the GPU if possible and otherwise the CPU. Long meetings are split, each part becomes short notes, and the notes are combined.
+4. **Summarise** (`SummaryStage`, `SummaryPrompt`). The transcript goes to a chat model through LiteRT-LM, on the GPU if possible and otherwise the CPU. Long meetings are split, each part becomes short notes, and the notes are combined. Short recordings of one person (`SummaryPrompt.isMemo`) are treated as voice memos: one question for the clean note and a second for the tasks, because a phone-sized model drops tasks when asked for both at once.
 
 ## Storage
 

@@ -22,6 +22,7 @@ Screenshots are from an emulator.
 - **Transcribes** English, Tamil, Malayalam, Telugu, Kannada and Hindi, including English mixed into another language. English stays in English letters.
 - **Recognises voices.** Name "Speaker 1" once and that person is matched in later recordings.
 - **Summarises in English** with Gemma 4 E2B or another chat model you download: overview, key points, decisions and action items.
+- **Voice memos.** Talk to yourself for up to 5 minutes and get a clean note and a to-do list.
 - **Exports** the summary and transcript as a PDF or as text.
 - **Imports** existing audio files.
 - **Keeps Edge Gallery**: chat, model downloads and the rest are in the side menu.

@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Short recordings of one person become a clean note with a to-do list instead of meeting notes
+
 ## 2026-12-23: first public version
 
 Based on Google AI Edge Gallery 1.0.25 (commit `8f9a716b`).

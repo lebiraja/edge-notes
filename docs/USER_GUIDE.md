@@ -27,6 +27,12 @@ Names differ between phones. You can also use the **Record note** icon in the ap
 
 The phone then finds speakers, transcribes and summarises. You can lock it or use other apps. For long meetings, keep it charging. If Android closes the app, open it again and it continues from the last finished step.
 
+## Voice memos
+
+There is nothing to switch on. If a recording is 5 minutes or shorter and one person does nearly all the talking, you get a note in your own words and a **To do** list instead of meeting notes. Check tasks and corrected details ("Friday, no, Saturday") against the transcript: the model sometimes keeps the wrong one or lists something you did not mean as a task.
+
+To turn an older short recording into a memo, use **Summarize again** in its menu.
+
 ## Voices
 
 New people appear as Speaker 1, Speaker 2 and so on. Tap a speaker in a transcript, or open **Voices** in the menu, listen to the sample and type a name. The name is used in this recording and in later ones where the voice matches.
