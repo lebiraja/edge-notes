@@ -69,7 +69,11 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
     val turns = found.map { Turn(it.start, minOf(it.end, total), localOf[it.speaker]) }
 
     val clusters = SpeakerLinker.cluster(locals)
-    val voiceOfLocal = saveVoices(recording, clusters, turns)
+    val diary = recording.diaryDay != null
+    // Diary speakers are only told apart inside the entry, and never reach the saved voices.
+    val voiceOfLocal =
+      if (diary) clusters.flatMapIndexed { i, c -> c.members.map { it to i.toLong() } }.toMap()
+      else saveVoices(recording, clusters, turns)
     val segments =
       SpeechCuts.join(turns.map { SpeechCuts.Span(it.start, it.end, it.local?.let(voiceOfLocal::get)) })
         .flatMap { span ->
@@ -81,7 +85,7 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
                 recordingId = recording.id,
                 startMs = (from + a) * 1000 / Wav.RATE,
                 endMs = (from + b) * 1000 / Wav.RATE,
-                voiceId = span.voice,
+                voiceId = if (diary) null else span.voice,
               )
             }
         }
@@ -127,15 +131,11 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
           voice.id
         }
       cluster.members.forEach { result[it] = id }
-      val sample = repository.voiceSample(id)
-      if (!sample.exists()) {
+      if (!repository.voiceSample(id).exists()) {
         turns
           .filter { it.local in cluster.members }
           .maxByOrNull { it.end - it.start }
-          ?.let { t ->
-            val count = minOf(t.end - t.start, SAMPLE_SECONDS * Wav.RATE.toLong()).toInt()
-            Wav.write(sample, Wav.read(repository.audio(recording), t.start, count))
-          }
+          ?.let { repository.saveSample(id, recording, it.start, it.end - it.start) }
       }
     }
     return result
@@ -149,6 +149,5 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
     const val LEARN_THRESHOLD = 0.6f
     const val MIN_LEARN_SECONDS = 5f
     const val MAX_VOICE_WEIGHT = 120f
-    const val SAMPLE_SECONDS = 8
   }
 }

@@ -40,6 +40,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -179,6 +180,29 @@ class PipelineLogicTest {
       SummaryPrompt.parse("**TITLE: Launch plan**\n\n## Overview\nText"),
     )
     assertNull(SummaryPrompt.parse("## Overview\nText").first)
+  }
+
+  @Test
+  fun onlyShortSoloRecordingsAreMemos() {
+    val minute = 60_000L
+    assertTrue(SummaryPrompt.isMemo(minute, listOf(1L to 50_000L)))
+    assertTrue("a stray second voice", SummaryPrompt.isMemo(minute, listOf(1L to 45_000L, 2L to 2_000L)))
+    assertTrue("unrecognised bits", SummaryPrompt.isMemo(minute, listOf(1L to 9_000L, null to 4_000L)))
+    assertFalse("a conversation", SummaryPrompt.isMemo(minute, listOf(1L to 30_000L, 2L to 20_000L)))
+    assertFalse("a long talk", SummaryPrompt.isMemo(6 * minute, listOf(1L to 5 * minute)))
+    assertFalse("nobody recognised", SummaryPrompt.isMemo(minute, listOf(null to 4_000L)))
+    assertFalse("silence", SummaryPrompt.isMemo(minute, emptyList()))
+  }
+
+  @Test
+  fun memoTasksAreAddedOnlyWhenThereAreSome() {
+    val note = "TITLE: Bank\nThe bank opens at ten."
+    assertEquals(note, SummaryPrompt.memoReply(note, "NONE"))
+    assertEquals(note, SummaryPrompt.memoReply(note, "- None."))
+    assertEquals(
+      "$note\n\n## To do\n- Call Ravi\n- Buy milk",
+      SummaryPrompt.memoReply(note, "Here are the tasks:\n* Call Ravi\n- Buy milk\n- Call Ravi"),
+    )
   }
 
   @Test

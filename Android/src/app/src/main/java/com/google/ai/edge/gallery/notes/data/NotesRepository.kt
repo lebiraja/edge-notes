@@ -19,20 +19,27 @@ package com.google.ai.edge.gallery.notes.data
 import android.content.Context
 import androidx.room.Room
 import com.google.ai.edge.gallery.notes.audio.Wav
+import com.google.ai.edge.gallery.notes.pipeline.SummaryPrompt
 import com.google.ai.edge.gallery.notes.pipeline.VoiceMath
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Owns the notes database and audio files. All of it is internal storage, kept across updates. */
 @Singleton
 class NotesRepository @Inject constructor(@ApplicationContext private val context: Context) {
   val dao: NotesDao =
-    Room.databaseBuilder(context, NotesDatabase::class.java, "notes.db").build().dao()
+    Room.databaseBuilder(context, NotesDatabase::class.java, "notes.db")
+      .addMigrations(NotesDatabase.MIGRATION_1_2)
+      .build()
+      .dao()
 
   private val recordingsDir = File(context.filesDir, "recordings").apply { mkdirs() }
   private val voicesDir = File(context.filesDir, "voices").apply { mkdirs() }
@@ -43,7 +50,11 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
 
   fun voiceSample(voiceId: Long) = File(voicesDir, "$voiceId.wav")
 
-  suspend fun newRecording(status: RecordingStatus, title: String? = null): Recording {
+  suspend fun newRecording(
+    status: RecordingStatus,
+    title: String? = null,
+    diary: Boolean = false,
+  ): Recording {
     val now = System.currentTimeMillis()
     val recording =
       Recording(
@@ -52,6 +63,7 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
         createdAt = now,
         audioFile = "$now.wav",
         status = status,
+        diaryDay = if (diary) Diary.dayOf(now).toEpochDay() else null,
       )
     return recording.copy(id = dao.insert(recording))
   }
@@ -71,8 +83,64 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
     }
   }
 
+  /** Moves a recording into the diary, on the day it was made, or back to Notes. */
+  suspend fun move(recording: Recording, toDiary: Boolean) {
+    val day = Diary.dayOf(recording.createdAt).toEpochDay()
+    dao.setDiaryDay(recording.id, if (toDiary) day else null)
+    dropStory(recording.diaryDay ?: day)
+    if (toDiary) removeDiaryFromVoices()
+  }
+
+  /**
+   * The diary is locked and Voices is not, so nothing from an entry may be heard or listed there.
+   * New entries never save a voice; this clears up after recordings moved into the diary, and after
+   * the first diary version, which did save them. Unlinking comes last, so a crash only repeats it.
+   */
+  suspend fun removeDiaryFromVoices() = withContext(Dispatchers.IO) {
+    val voices = dao.getVoices().associateBy { it.id }
+    for ((id, since) in dao.diaryVoices()) {
+      val sample = voiceSample(id)
+      // A clip saved before the first entry was recorded cannot be from the diary.
+      if (sample.exists() && sample.lastModified() < since) continue
+      sample.delete()
+      val spoken = dao.longestInNotes(id)
+      val source = spoken?.let { dao.getRecording(it.recordingId) }
+      if (source != null) {
+        val start = spoken.startMs * Wav.RATE / 1000
+        saveSample(id, source, start, (spoken.endMs - spoken.startMs) * Wav.RATE / 1000)
+      } else if (voices[id]?.name == null) {
+        dao.deleteVoice(id)
+      }
+    }
+    dao.unlinkDiaryVoices()
+  }
+
+  /** Saves a short clip of a voice. Positions are in samples. */
+  fun saveSample(voiceId: Long, recording: Recording, start: Long, length: Long) {
+    val count = minOf(length, SAMPLE_SECONDS * Wav.RATE.toLong()).toInt()
+    Wav.write(voiceSample(voiceId), Wav.read(audio(recording), start, count))
+  }
+
+  /** Removes the story of a day's week because its entries changed. It is written again later. */
+  suspend fun dropStory(diaryDay: Long) =
+    dao.deleteStory(Diary.weekStart(LocalDate.ofEpochDay(diaryDay)).toEpochDay())
+
+  /** Diary entries that have been written up, by the start of their week, for weeks with no story. */
+  suspend fun weeksToWrite(): Map<Long, List<Recording>> {
+    val entries =
+      dao.getDiary().filter { it.step == Step.SUMMARIZED && it.summary != SummaryPrompt.NO_SPEECH }
+    val weeks =
+      Diary.weeksToWrite(
+        entries.mapNotNull { it.diaryDay },
+        dao.writtenWeeks().toSet(),
+        Diary.today(),
+      )
+    return weeks.associateWith { week -> entries.filter { it.diaryDay in week..week + 6 } }
+  }
+
   suspend fun delete(recording: Recording) {
     dao.deleteRecording(recording.id)
+    recording.diaryDay?.let { dropStory(it) }
     audio(recording).delete()
   }
 
@@ -112,5 +180,6 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
 
   companion object {
     const val MIN_RECORDING_MS = 1000L
+    private const val SAMPLE_SECONDS = 8
   }
 }

@@ -23,6 +23,7 @@ import com.google.ai.edge.gallery.common.getModelStorageDir
 import com.google.ai.edge.gallery.notes.data.NotesRepository
 import com.google.ai.edge.gallery.notes.data.Recording
 import com.google.ai.edge.gallery.notes.data.Step
+import com.google.ai.edge.gallery.notes.data.Story
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -33,6 +34,9 @@ import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val TAG = "NotesSummary"
 
@@ -42,13 +46,13 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
   suspend fun run(recording: Recording, onProgress: suspend (Float) -> Unit): Boolean {
     val dao = repository.dao
     val names = dao.getVoices().associate { it.id to it.label }
+    val segments = dao.getSegments(recording.id).filter { !it.text.isNullOrBlank() }
+    val memo =
+      SummaryPrompt.isMemo(recording.durationMs, segments.map { it.voiceId to it.endMs - it.startMs })
     val lines =
-      dao
-        .getSegments(recording.id)
-        .filter { !it.text.isNullOrBlank() }
-        .map { "${it.voiceId?.let(names::get) ?: "Unknown"}: ${it.text}" }
+      segments.map { "${it.voiceId?.let(names::get) ?: "Unknown"}: ${it.text}" }
     if (lines.isEmpty()) {
-      dao.setSummary(recording.id, "No speech was found in this recording.")
+      dao.setSummary(recording.id, SummaryPrompt.NO_SPEECH)
       dao.setStep(recording.id, Step.SUMMARIZED)
       return true
     }
@@ -57,7 +61,22 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
     try {
       val chunks = SummaryPrompt.chunk(lines, CHUNK_TOKENS)
       val reply =
-        if (chunks.size == 1) {
+        if (recording.diaryDay != null) {
+          // Written up in small parts, since an entry should keep nearly everything that was said.
+          val parts = SummaryPrompt.chunk(segments.map { it.text.orEmpty() }, DIARY_CHUNK_TOKENS)
+          SummaryPrompt.diaryReply(
+            parts.mapIndexed { i, part ->
+              onProgress(i / parts.size.toFloat())
+              askInEnglish(engine, SummaryPrompt.diaryEntry(part), SummaryPrompt.DIARY_SYSTEM)
+            }
+          )
+        } else if (memo) {
+          val text = segments.joinToString("\n") { it.text.orEmpty() }
+          val note = askInEnglish(engine, SummaryPrompt.memoNote(text), SummaryPrompt.MEMO_SYSTEM)
+          onProgress(0.5f)
+          val tasks = ask(engine, SummaryPrompt.memoTasks(text), system = SummaryPrompt.MEMO_SYSTEM)
+          SummaryPrompt.memoReply(note, tasks)
+        } else if (chunks.size == 1) {
           ask(engine, SummaryPrompt.whole(chunks[0]))
         } else {
           var notes =
@@ -81,6 +100,28 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
       dao.setSummary(recording.id, body)
       title?.let { dao.setAiTitle(recording.id, it) }
       dao.setStep(recording.id, Step.SUMMARIZED)
+      recording.diaryDay?.let { repository.dropStory(it) }
+      return true
+    } finally {
+      engine.close()
+    }
+  }
+
+  /** Writes the story of the week starting on [weekStart]. Returns false without a chat model. */
+  suspend fun writeStory(weekStart: Long, entries: List<Recording>): Boolean {
+    val model = SummaryModels.selected(context) ?: return false
+    val limit = CHUNK_TOKENS * 3 / entries.size
+    val days = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+    val texts =
+      entries.map {
+        LocalDate.ofEpochDay(checkNotNull(it.diaryDay)).format(days) to it.summary.orEmpty().take(limit)
+      }
+    val engine = open(model)
+    try {
+      val reply = ask(engine, SummaryPrompt.diaryWeek(texts), system = SummaryPrompt.DIARY_SYSTEM)
+      val (title, text) = SummaryPrompt.parse(reply)
+      check(text.isNotBlank()) { "The model returned an empty story" }
+      repository.dao.save(Story(weekStart, title ?: "Your week", text))
       return true
     } finally {
       engine.close()
@@ -129,13 +170,24 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
     }
   }
 
-  private fun ask(engine: Engine, prompt: String, limit: Int = MAX_OUTPUT_TOKENS): String {
+  private fun askInEnglish(engine: Engine, prompt: String, system: String): String {
+    val reply = ask(engine, prompt, system = system)
+    if (SummaryPrompt.isEnglish(reply)) return reply
+    return ask(engine, SummaryPrompt.translate(reply), system = system)
+  }
+
+  private fun ask(
+    engine: Engine,
+    prompt: String,
+    limit: Int = MAX_OUTPUT_TOKENS,
+    system: String = SummaryPrompt.SYSTEM,
+  ): String {
     val started = SystemClock.elapsedRealtime()
     val reply =
       engine
         .createConversation(
           ConversationConfig(
-            systemInstruction = Contents.of(SummaryPrompt.SYSTEM),
+            systemInstruction = Contents.of(system),
             samplerConfig = SamplerConfig(topK = 20, topP = 0.9, temperature = 0.3),
           )
         )
@@ -151,6 +203,7 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
     /** Notes on one part of a long recording. */
     const val PART_TOKENS = 500
     const val CHUNK_TOKENS = 6000
+    const val DIARY_CHUNK_TOKENS = 1500
   }
 }
 

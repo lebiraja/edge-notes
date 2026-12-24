@@ -75,7 +75,7 @@ fun VoicesScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
         val sample = viewModel.voiceSample(voice.id)
         ListItem(
           leadingContent = {
-            IconButton(onClick = { player.toggle(sample) }) {
+            IconButton(enabled = sample.exists(), onClick = { player.toggle(sample) }) {
               if (player.playing && player.file == sample) {
                 Icon(Icons.Rounded.Pause, "Pause ${voice.label}")
               } else {
@@ -84,7 +84,10 @@ fun VoicesScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
             }
           },
           headlineContent = { Text(voice.label) },
-          supportingContent = { if (voice.name == null) Text("Not named yet") },
+          supportingContent = {
+            if (!sample.exists()) Text("A clip is added after this voice is in a new note")
+            else if (voice.name == null) Text("Not named yet")
+          },
           trailingContent = {
             androidx.compose.foundation.layout.Row {
               IconButton(onClick = { naming = voice }) {

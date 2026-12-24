@@ -26,6 +26,9 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Where a recording is in the pipeline. Stored by name: add values, never rename them. */
@@ -66,7 +69,13 @@ data class Recording(
   val summary: String? = null,
   /** True once the user names the recording, so the AI title doesn't replace it. */
   val titleEdited: Boolean = false,
+  /** Set for diary entries: the day it is about, as an epoch day. Null for everything else. */
+  val diaryDay: Long? = null,
 )
+
+/** What a week of diary entries adds up to. [weekStart] is that Monday, as an epoch day. */
+@Entity(tableName = "stories")
+data class Story(@PrimaryKey val weekStart: Long, val title: String, val text: String)
 
 @Entity(tableName = "segments", indices = [Index("recordingId"), Index("voiceId")])
 data class Segment(
@@ -104,9 +113,31 @@ data class Voice(
   override fun hashCode() = id.hashCode()
 }
 
+/** A voice linked to diary entries, and when the first of them was recorded. */
+data class DiaryVoice(val voiceId: Long, val since: Long)
+
 @Dao
 interface NotesDao {
-  @Query("SELECT * FROM recordings ORDER BY createdAt DESC") fun recordings(): Flow<List<Recording>>
+  @Query("SELECT * FROM recordings WHERE diaryDay IS NULL ORDER BY createdAt DESC")
+  fun recordings(): Flow<List<Recording>>
+
+  @Query("SELECT * FROM recordings WHERE diaryDay IS NOT NULL ORDER BY createdAt")
+  fun diary(): Flow<List<Recording>>
+
+  @Query("SELECT * FROM recordings WHERE diaryDay IS NOT NULL ORDER BY createdAt")
+  suspend fun getDiary(): List<Recording>
+
+  @Query("UPDATE recordings SET diaryDay = :day WHERE id = :id")
+  suspend fun setDiaryDay(id: Long, day: Long?)
+
+  @Query("SELECT * FROM stories") fun stories(): Flow<List<Story>>
+
+  @Query("SELECT weekStart FROM stories") suspend fun writtenWeeks(): List<Long>
+
+  @Upsert suspend fun save(story: Story)
+
+  @Query("DELETE FROM stories WHERE weekStart = :weekStart")
+  suspend fun deleteStory(weekStart: Long)
 
   @Query("SELECT * FROM recordings WHERE id = :id") fun recording(id: Long): Flow<Recording?>
 
@@ -164,6 +195,26 @@ interface NotesDao {
 
   @Query("DELETE FROM segments WHERE recordingId = :id") suspend fun deleteSegments(id: Long)
 
+  @Query(
+    "SELECT s.voiceId AS voiceId, MIN(r.createdAt) AS since FROM segments s " +
+      "JOIN recordings r ON r.id = s.recordingId " +
+      "WHERE r.diaryDay IS NOT NULL AND s.voiceId IS NOT NULL GROUP BY s.voiceId"
+  )
+  suspend fun diaryVoices(): List<DiaryVoice>
+
+  @Query(
+    "UPDATE segments SET voiceId = NULL WHERE recordingId IN " +
+      "(SELECT id FROM recordings WHERE diaryDay IS NOT NULL)"
+  )
+  suspend fun unlinkDiaryVoices()
+
+  /** The longest thing a voice says outside the diary. */
+  @Query(
+    "SELECT * FROM segments WHERE voiceId = :voiceId AND recordingId IN " +
+      "(SELECT id FROM recordings WHERE diaryDay IS NULL) ORDER BY endMs - startMs DESC LIMIT 1"
+  )
+  suspend fun longestInNotes(voiceId: Long): Segment?
+
   @Query("SELECT * FROM voices ORDER BY name IS NULL, name COLLATE NOCASE, id")
   fun voices(): Flow<List<Voice>>
 
@@ -212,7 +263,24 @@ interface NotesDao {
  * Bump [Database.version] for every schema change and add a Migration. Never use a destructive
  * fallback here: it would erase the user's recordings on an app update.
  */
-@Database(entities = [Recording::class, Segment::class, Voice::class], version = 1)
+@Database(
+  entities = [Recording::class, Segment::class, Voice::class, Story::class],
+  version = 2,
+)
 abstract class NotesDatabase : RoomDatabase() {
   abstract fun dao(): NotesDao
+
+  companion object {
+    /** Adds the diary. Only adds to the database, so existing recordings are not touched. */
+    val MIGRATION_1_2 =
+      object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE `recordings` ADD COLUMN `diaryDay` INTEGER")
+          db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `stories` (`weekStart` INTEGER NOT NULL, " +
+              "`title` TEXT NOT NULL, `text` TEXT NOT NULL, PRIMARY KEY(`weekStart`))"
+          )
+        }
+      }
+  }
 }

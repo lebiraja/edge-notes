@@ -20,14 +20,24 @@ Only one large step is in memory at a time. Each finished step is saved, so work
 2. **Find speakers** (`SpeakerStage`, `SpeakerBatch`). Ten-second windows, each overlapping the next by half, go through pyannote segmentation in batches. CAM++ makes a voiceprint for each voice in each window, and all voiceprints are grouped at once. WeSpeaker then merges duplicates and matches named voices (`SpeakerLinker`).
 3. **Transcribe** (`TranscribeStage`, `SpeechBlend`). The English model and one Indian-language model both read the audio. The more confident one is used moment by moment, with a cost for switching, so English words inside Tamil speech stay in English.
    The Indian language is chosen per speaker, by a vote between the language detector and how well each model fits (`LanguageVote`). Only a sample of each speaker is read in every enabled language.
-4. **Summarise** (`SummaryStage`, `SummaryPrompt`). The transcript goes to a chat model through LiteRT-LM, on the GPU if possible and otherwise the CPU. Long meetings are split, each part becomes short notes, and the notes are combined.
+4. **Summarise** (`SummaryStage`, `SummaryPrompt`). The transcript goes to a chat model through LiteRT-LM, on the GPU if possible and otherwise the CPU. Long meetings are split, each part becomes short notes, and the notes are combined. Short recordings of one person (`SummaryPrompt.isMemo`) are treated as voice memos: one question for the clean note and a second for the tasks, because a phone-sized model drops tasks when asked for both at once.
+
+## Diary
+
+A diary entry is a recording with `diaryDay` set, so it goes through the same pipeline. `SummaryStage` then writes it up as a diary entry instead of meeting notes.
+
+- `Diary` has the date rules: when a day starts, which weeks need a story, and when the next reminder is due.
+- `NotesService` writes waiting weekly stories after the recording queue is empty. Changing an entry deletes its week's story, so it is written again.
+- `DiaryReminder` sets one exact alarm at a time, and sets it again after it fires, after a restart, an update or a clock change, and when the app opens.
+- `DiaryLock` hides the diary screens behind Android's own fingerprint, face or PIN prompt. It guards the screens only; the files are protected by Android's app storage, like every other recording.
+- Entries never create or change a saved voice, because Voices is not locked. `NotesRepository.removeDiaryFromVoices` clears up when a recording is moved into the diary.
 
 ## Storage
 
 | What | Where |
 | :--- | :--- |
 | Audio and voice samples | `files/recordings`, `files/voices`, private to the app |
-| Transcripts, summaries, voiceprints | `notes.db`, private to the app |
+| Transcripts, summaries, weekly stories, voiceprints | `notes.db`, private to the app |
 | Downloaded models | `Android/data/app.edgenotes/files` |
 
 ## Lock screen

@@ -49,8 +49,13 @@ import com.google.ai.edge.gallery.ui.theme.GalleryTheme
 class RecordActivity : ComponentActivity() {
   private val askPermission =
     registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-      if (granted[Manifest.permission.RECORD_AUDIO] == true) NotesService.start(this) else finish()
+      if (granted[Manifest.permission.RECORD_AUDIO] == true) NotesService.start(this, forDiary)
+      else finish()
     }
+
+  /** Opened from the diary reminder, which only ever starts a recording. */
+  private val forDiary
+    get() = intent.getBooleanExtra(EXTRA_DIARY, false)
 
   private var locked by mutableStateOf(false)
   private var stopping by mutableStateOf(false)
@@ -106,6 +111,7 @@ class RecordActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    setIntent(intent)
     toggle()
   }
 
@@ -113,12 +119,14 @@ class RecordActivity : ComponentActivity() {
     val now = SystemClock.elapsedRealtime()
     if (now - lastToggle < DEBOUNCE_MS) return
     lastToggle = now
-    stopping = NotesService.live.value != null
+    val recording = NotesService.live.value != null
+    stopping = recording && !forDiary
     if (!stopping) session++
     when {
       stopping -> NotesService.stop(this)
+      recording -> {}
       ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED -> NotesService.start(this)
+        PackageManager.PERMISSION_GRANTED -> NotesService.start(this, forDiary)
       else ->
         askPermission.launch(
           arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
@@ -126,8 +134,14 @@ class RecordActivity : ComponentActivity() {
     }
   }
 
-  private companion object {
-    const val DEBOUNCE_MS = 800L
-    var lastToggle = -DEBOUNCE_MS
+  companion object {
+    private const val DEBOUNCE_MS = 800L
+    private var lastToggle = -DEBOUNCE_MS
+    private const val EXTRA_DIARY = "diary"
+
+    fun diaryIntent(context: Context): Intent =
+      Intent(context, RecordActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        .putExtra(EXTRA_DIARY, true)
   }
 }

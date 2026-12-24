@@ -6,6 +6,8 @@
 
 Audio, transcripts, summaries, and for each voice a short sample and a voiceprint (numbers describing how the voice sounds). They are private to the app and excluded from Android's cloud backup. They are not separately encrypted, so they rely on your phone's own encryption and lock.
 
+The diary also asks for your fingerprint, face or PIN before it opens. That hides the screens from someone holding your unlocked phone; it does not encrypt the files.
+
 Delete a recording from its menu, and remove a voice with **Forget** under **Voices**. Uninstalling deletes everything.
 
 ## When the app uses the internet

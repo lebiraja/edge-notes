@@ -85,6 +85,9 @@ import com.google.ai.edge.gallery.data.ModelSelectionTarget
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.isLegacyTasks
 import com.google.ai.edge.gallery.firebaseAnalytics
+import com.google.ai.edge.gallery.notes.ui.DiaryAutoLock
+import com.google.ai.edge.gallery.notes.ui.DiaryLock
+import com.google.ai.edge.gallery.notes.ui.DiaryScreen
 import com.google.ai.edge.gallery.notes.ui.MenuItem
 import com.google.ai.edge.gallery.notes.ui.NotesHomeScreen
 import com.google.ai.edge.gallery.notes.ui.NotesViewModel
@@ -116,6 +119,8 @@ import kotlinx.coroutines.launch
 private const val TAG = "AGGalleryNavGraph"
 private const val ROUTE_NOTES = "notes"
 private const val ROUTE_RECORDING = "notes_recording"
+private const val ROUTE_DIARY = "diary"
+private const val ROUTE_DIARY_ENTRY = "diary_entry"
 private const val ROUTE_VOICES = "notes_voices"
 private const val ROUTE_SPEECH = "notes_speech"
 private const val ROUTE_HOMESCREEN = "homepage"
@@ -231,6 +236,7 @@ fun GalleryNavHost(
   fun openMenuItem(item: MenuItem) {
     when (item) {
       MenuItem.NOTES -> openHome(ROUTE_NOTES)
+      MenuItem.DIARY -> openHome(ROUTE_DIARY)
       MenuItem.CHAT -> openHome(ROUTE_HOMESCREEN)
       MenuItem.VOICES -> navController.navigate(ROUTE_VOICES)
       MenuItem.SPEECH -> navController.navigate(ROUTE_SPEECH)
@@ -238,6 +244,7 @@ fun GalleryNavHost(
       MenuItem.SETTINGS -> showSettings = true
     }
   }
+  DiaryAutoLock(notesViewModel.diaryAccess)
   if (showSettings) {
     SettingsDialog(
       curThemeOverride = modelManagerViewModel.readThemeOverride(),
@@ -274,6 +281,34 @@ fun GalleryNavHost(
         onSpeechModels = { navController.navigate(ROUTE_SPEECH) },
         onChatModels = { navController.navigate(ROUTE_MODEL_MANAGER) },
       )
+    }
+    composable(route = ROUTE_DIARY) {
+      DiaryLock(notesViewModel.diaryAccess, onBack = { navController.navigateUp() }) {
+        DiaryScreen(
+          viewModel = notesViewModel,
+          onOpen = { navController.navigate("$ROUTE_DIARY_ENTRY/$it") },
+          onMenu = ::openMenuItem,
+        )
+      }
+    }
+    composable(
+      route = "$ROUTE_DIARY_ENTRY/{id}",
+      arguments = listOf(navArgument("id") { type = NavType.LongType }),
+      enterTransition = { slideEnter() },
+      exitTransition = { slideExit() },
+    ) { entry ->
+      DiaryLock(
+        notesViewModel.diaryAccess,
+        onBack = { navController.popBackStack(ROUTE_NOTES, inclusive = false) },
+      ) {
+        RecordingScreen(
+          id = entry.arguments?.getLong("id") ?: 0,
+          viewModel = notesViewModel,
+          onBack = { navController.navigateUp() },
+          onSpeechModels = { navController.navigate(ROUTE_SPEECH) },
+          onChatModels = { navController.navigate(ROUTE_MODEL_MANAGER) },
+        )
+      }
     }
     composable(
       route = ROUTE_VOICES,
