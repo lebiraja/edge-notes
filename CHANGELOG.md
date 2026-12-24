@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Diary: spoken daily entries, a 9 pm reminder, a calendar, a weekly story and a screen lock
+- A named person is no longer listed again as a new speaker, and older duplicates join them
 - Short recordings of one person become a clean note with a to-do list instead of meeting notes
 - One side menu on every home screen, with Notes and Settings always in it and the open page highlighted
 

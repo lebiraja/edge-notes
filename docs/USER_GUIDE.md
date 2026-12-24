@@ -50,6 +50,8 @@ Holding power always makes a normal recording, not a diary entry.
 
 New people appear as Speaker 1, Speaker 2 and so on. Tap a speaker in a transcript, or open **Voices** in the menu, listen to the sample and type a name. The name is used in this recording and in later ones where the voice matches.
 
+Each clear match also teaches the app that voice. Unnamed speakers who are clearly the same person join the named one by themselves, so you should only have to name someone once. This cannot be undone, so name a voice only after listening to it.
+
 ## Recording menu (⋮)
 
 Rename, Save as PDF, Share PDF, Share text, Move to diary, Summarize again, Transcribe again and Delete. Use **Transcribe again** after changing languages.

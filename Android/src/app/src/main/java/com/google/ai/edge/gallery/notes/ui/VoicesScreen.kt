@@ -64,7 +64,7 @@ fun VoicesScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
           if (voices.isEmpty()) {
             "New voices are added here after each recording."
           } else {
-            "Play a voice and name it. The name is used in every past and future recording."
+            "Play a voice and name it. The name is used in every past and future recording, and each new recording helps recognise that person better."
           },
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,

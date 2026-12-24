@@ -24,6 +24,7 @@ import com.google.ai.edge.gallery.notes.export.PdfText
 import com.google.ai.edge.gallery.notes.pipeline.LanguageVote
 import com.google.ai.edge.gallery.notes.pipeline.LocalSpeaker
 import com.google.ai.edge.gallery.notes.pipeline.SpeakerBatch
+import com.google.ai.edge.gallery.notes.pipeline.SpeakerCluster
 import com.google.ai.edge.gallery.notes.pipeline.SpeakerLinker
 import com.google.ai.edge.gallery.notes.pipeline.SpeechBlend
 import com.google.ai.edge.gallery.notes.pipeline.SpeechCuts
@@ -88,6 +89,26 @@ class PipelineLogicTest {
     assertEquals(3, clusters.size)
     val match = SpeakerLinker.match(clusters, mapOf(7L to v(0.8f, 0.6f, 0f, 0f)))
     assertEquals(mapOf(1 to 7L), match)
+  }
+
+  @Test
+  fun namedPersonSplitInTwoIsNotANewSpeaker() {
+    val me = v(1f, 0f, 0f)
+    val halves =
+      listOf(SpeakerCluster(v(0.8f, 0.6f, 0f), 20f), SpeakerCluster(v(0.7f, -0.7f, 0f), 10f))
+    assertEquals(mapOf(0 to 7L, 1 to 7L), SpeakerLinker.match(halves, mapOf(7L to me), setOf(7L)))
+    // An unnamed voice stays one to one, and a weak match is still someone else.
+    assertEquals(mapOf(0 to 7L), SpeakerLinker.match(halves, mapOf(7L to me)))
+    val weak = listOf(halves[0], SpeakerCluster(v(0.55f, -0.83f, 0f), 10f))
+    assertEquals(mapOf(0 to 7L), SpeakerLinker.match(weak, mapOf(7L to me), setOf(7L)))
+  }
+
+  @Test
+  fun onlySureDuplicatesJoinANamedVoice() {
+    val named = mapOf(1L to v(1f, 0f, 0f), 2L to v(0f, 1f, 0f))
+    val unnamed = mapOf(3L to v(0.9f, 0.3f, 0f), 4L to v(0.3f, 0.9f, 0f), 5L to v(0.5f, 0f, 0.86f))
+    assertEquals(mapOf(3L to 1L, 4L to 2L), SpeakerLinker.duplicates(named, unnamed))
+    assertTrue(SpeakerLinker.duplicates(emptyMap(), unnamed).isEmpty())
   }
 
   @Test

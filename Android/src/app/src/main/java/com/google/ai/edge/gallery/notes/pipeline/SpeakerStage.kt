@@ -90,6 +90,8 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
             }
         }
     repository.dao.saveSpeakers(recording.id, segments)
+    // Only now, so the lines just saved move along with a merged voice.
+    if (!diary) repository.mergeDuplicateVoices()
   }
 
   private suspend fun saveVoices(
@@ -98,8 +100,13 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
     turns: List<Turn>,
   ): Map<Int, Long> {
     val dao = repository.dao
-    val known = dao.getVoices().associateBy { it.id }
-    val matches = SpeakerLinker.match(clusters, known.mapValues { VoiceMath.fromBytes(it.value.embedding) })
+    val known = dao.getVoices().associateBy { it.id }.toMutableMap()
+    val matches =
+      SpeakerLinker.match(
+        clusters,
+        known.mapValues { VoiceMath.fromBytes(it.value.embedding) },
+        named = known.values.filter { it.name != null }.map { it.id }.toSet(),
+      )
     val result = mutableMapOf<Int, Long>()
     clusters.forEachIndexed { index, cluster ->
       val voice = matches[index]?.let { known.getValue(it) }
@@ -115,10 +122,10 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
         } else {
           // Learn from confident matches only, so one bad match can't drift a voice.
           val old = VoiceMath.fromBytes(voice.embedding)
-          val sure = VoiceMath.similarity(old, cluster.embedding) >= LEARN_THRESHOLD
+          val sure = VoiceMath.similarity(old, cluster.embedding) >= SpeakerLinker.SURE
           if (sure && cluster.seconds >= MIN_LEARN_SECONDS) {
             val weight = voice.seconds.coerceAtMost(MAX_VOICE_WEIGHT)
-            dao.update(
+            val better =
               voice.copy(
                 embedding =
                   VoiceMath.toBytes(
@@ -126,7 +133,9 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
                   ),
                 seconds = weight + cluster.seconds,
               )
-            )
+            dao.update(better)
+            // Someone split in two teaches the same voice twice.
+            known[voice.id] = better
           }
           voice.id
         }
@@ -146,7 +155,6 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
     const val BATCH = 8
     const val MAX_EMBED = 30L * Wav.RATE
     const val MIN_EMBED = Wav.RATE * 6 / 10
-    const val LEARN_THRESHOLD = 0.6f
     const val MIN_LEARN_SECONDS = 5f
     const val MAX_VOICE_WEIGHT = 120f
   }

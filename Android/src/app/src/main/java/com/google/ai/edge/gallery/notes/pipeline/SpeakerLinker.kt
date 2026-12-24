@@ -33,6 +33,11 @@ object SpeakerLinker {
   const val SAME_IN_RECORDING = 0.50f
   /** Same person as a remembered voice. A wrong name is worse than a new "Speaker N". */
   const val SAME_AS_KNOWN = 0.50f
+  /**
+   * Certainly the same person. On 126 clips of 21 people, the same person scored at least 0.64 and
+   * different people at most 0.54.
+   */
+  const val SURE = 0.60f
   /** Too little speech to be a new person; attach to the closest one if at least this similar. */
   const val FRAGMENT_ATTACH = 0.30f
   const val MIN_NEW_SPEAKER_SECONDS = 2.5f
@@ -67,8 +72,15 @@ object SpeakerLinker {
     return clusters
   }
 
-  /** Best-first one-to-one matching: two people in one recording never get the same known voice. */
-  fun match(clusters: List<SpeakerCluster>, known: Map<Long, FloatArray>): Map<Int, Long> {
+  /**
+   * Best-first one-to-one matching, so two people in one recording don't get the same known voice.
+   * The exception is a sure match with one of the [named] voices: that is one person counted twice.
+   */
+  fun match(
+    clusters: List<SpeakerCluster>,
+    known: Map<Long, FloatArray>,
+    named: Set<Long> = emptySet(),
+  ): Map<Int, Long> {
     val pairs =
       clusters.indices
         .flatMap { c ->
@@ -80,6 +92,16 @@ object SpeakerLinker {
         .sortedByDescending { it.third }
     val result = mutableMapOf<Int, Long>()
     for ((c, id, _) in pairs) if (c !in result && id !in result.values) result[c] = id
+    for ((c, id, score) in pairs) if (c !in result && id in named && score >= SURE) result[c] = id
     return result
   }
+
+  /** Unnamed voices that are surely a named person, with the named voice each belongs to. */
+  fun duplicates(named: Map<Long, FloatArray>, unnamed: Map<Long, FloatArray>): Map<Long, Long> =
+    unnamed
+      .mapNotNull { (id, voice) ->
+        val best = named.maxByOrNull { VoiceMath.similarity(it.value, voice) }
+        best?.takeIf { VoiceMath.similarity(it.value, voice) >= SURE }?.let { id to it.key }
+      }
+      .toMap()
 }
