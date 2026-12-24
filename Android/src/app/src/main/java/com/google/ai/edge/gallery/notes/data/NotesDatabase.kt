@@ -121,6 +121,9 @@ interface NotesDao {
   @Query("SELECT * FROM recordings WHERE diaryDay IS NULL ORDER BY createdAt DESC")
   fun recordings(): Flow<List<Recording>>
 
+  @Query("SELECT * FROM recordings WHERE diaryDay IS NULL ORDER BY createdAt DESC")
+  suspend fun getNotes(): List<Recording>
+
   @Query("SELECT * FROM recordings WHERE diaryDay IS NOT NULL ORDER BY createdAt")
   fun diary(): Flow<List<Recording>>
 
@@ -184,6 +187,12 @@ interface NotesDao {
 
   @Query("SELECT * FROM segments WHERE recordingId = :id ORDER BY startMs")
   suspend fun getSegments(id: Long): List<Segment>
+
+  @Query(
+    "SELECT * FROM segments WHERE recordingId IN " +
+      "(SELECT id FROM recordings WHERE diaryDay IS NULL AND status = 'DONE')"
+  )
+  suspend fun getFinishedNotesSegments(): List<Segment>
 
   @Insert suspend fun insertSegments(segments: List<Segment>)
 

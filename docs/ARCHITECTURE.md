@@ -9,7 +9,7 @@ The recorder lives in `Android/src/app/src/main/java/com/google/ai/edge/gallery/
 | `audio` | Microphone, WAV files, import |
 | `pipeline` | Speakers, transcription, summary |
 | `data` | Room database and files |
-| `export` | PDF |
+| `export` | PDF, and the read-only provider that Remote It Up copies notes from |
 | `ui` | Screens, edge glow |
 
 ## Pipeline
@@ -32,12 +32,30 @@ A diary entry is a recording with `diaryDay` set, so it goes through the same pi
 - `DiaryLock` hides the diary screens behind Android's own fingerprint, face or PIN prompt. It guards the screens only; the files are protected by Android's app storage, like every other recording.
 - Entries never create or change a saved voice, because Voices is not locked. `NotesRepository.removeDiaryFromVoices` clears up when a recording is moved into the diary.
 
+## Copying to a laptop
+
+`NotesProvider` (`content://app.edgenotes.notes`) is read only and guarded by `app.edgenotes.permission.READ_NOTES`, which Android gives only to apps signed with this app's key or Remote It Up's. A key is `<id>-<createdAt>`.
+
+| Request | Answer |
+| :--- | :--- |
+| query `/notes` | `key`, `status`, `revision` and `audioBytes` of every note |
+| query `/notes/<key>` | One finished note, with its transcript as JSON |
+| open `/notes/<key>/audio` | The WAV file of a finished note |
+| call `withdrawn` with `keys` | Which of those are now in the diary, or were moved there and then deleted |
+
+- `LaptopNotes` has the rules. `visible` is the only gate, so lists, notes and audio cannot disagree about the diary.
+- Only a note with status `DONE` can be read. Others are listed with their status, so that the laptop does not take its copy for deleted while a note is written up again.
+- `revision` is a hash of what the note says, so the laptop fetches a note again only when it changed.
+- `Withdrawn` saves a note's key before the note moves into the diary, and drops it after the note has moved back. A crash in between hides a note; it never shows an entry.
+- `NotesRepository` announces database changes, at most every two seconds, while the app is running anyway.
+
 ## Storage
 
 | What | Where |
 | :--- | :--- |
 | Audio and voice samples | `files/recordings`, `files/voices`, private to the app |
 | Transcripts, summaries, weekly stories, voiceprints | `notes.db`, private to the app |
+| Keys of notes moved into the diary | `files/withdrawn`, private to the app |
 | Downloaded models | `Android/data/app.edgenotes/files` |
 
 ## Lock screen

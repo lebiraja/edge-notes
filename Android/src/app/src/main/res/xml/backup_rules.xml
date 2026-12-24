@@ -29,6 +29,8 @@
     <exclude domain="file" path="datastore/user_data.pb.tmp" />
     <exclude domain="file" path="recordings/" />
     <exclude domain="file" path="voices/" />
+    <exclude domain="file" path="withdrawn" />
+    <exclude domain="file" path="withdrawn.new" />
     <exclude domain="database" path="notes.db" />
     <exclude domain="database" path="notes.db-wal" />
     <exclude domain="database" path="notes.db-shm" />

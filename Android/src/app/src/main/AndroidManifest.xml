@@ -52,6 +52,14 @@
     <!-- Required before JellyBean MR1, optional for newer versions of Android. -->
     <uses-permission android:name="android.permission.GET_ACCOUNTS" />
 
+    <!-- Reading notes from another app. Held only by apps signed with this app's key, or with Remote
+         It Up's: knownCerts is the SHA-256 of that certificate. -->
+    <permission
+        android:name="${applicationId}.permission.READ_NOTES"
+        android:knownCerts="5ce496c60e955c530f1488a6085b44ad063745bb13042d78e66631e1275ca889"
+        android:label="Read Edge Notes"
+        android:protectionLevel="signature|knownSigner" />
+
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -179,6 +187,13 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Copies notes, never the diary, to the user's own laptop through Remote It Up. -->
+        <provider
+            android:name="com.google.ai.edge.gallery.notes.export.NotesProvider"
+            android:authorities="${applicationId}.notes"
+            android:exported="true"
+            android:permission="${applicationId}.permission.READ_NOTES" />
 
         <!-- Set themes for activities that are used for viewing open source licenses -->
         <activity

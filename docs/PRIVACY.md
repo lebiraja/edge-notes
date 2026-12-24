@@ -1,6 +1,6 @@
 # Privacy
 
-**Your recordings stay on your phone.** Recording, transcription, speaker matching and summaries all run locally. The recorder code has no server and uploads nothing.
+**Your recordings stay on your own devices.** Recording, transcription, speaker matching and summaries all run on the phone. The recorder code has no server and uploads nothing. The one way out besides sharing is copying notes to your own laptop, described below.
 
 ## What is stored
 
@@ -9,6 +9,17 @@ Audio, transcripts, summaries, and for each voice a short sample and a voiceprin
 The diary also asks for your fingerprint, face or PIN before it opens. That hides the screens from someone holding your unlocked phone; it does not encrypt the files.
 
 Delete a recording from its menu, and remove a voice with **Forget** under **Voices**. Uninstalling deletes everything.
+
+## Copying to your laptop
+
+If the Remote It Up app is installed on the same phone, it can read your notes and copy them to your own laptop over its encrypted link, once the transcript and summary are finished. There is no cloud service in between.
+
+- **Copied:** titles, summaries, transcripts with speaker names, and the audio.
+- **Never offered:** the diary, weekly stories, voiceprints and voice samples.
+- **Moved to the diary later:** the note is no longer offered, and Remote It Up is told that it was withdrawn so that the laptop's copy can be removed. For this the app remembers the note's number and recording time, even after you delete it.
+- **Who can read:** only apps signed with Edge Notes' own key or Remote It Up's. Android refuses every other app, and nothing can be changed or deleted this way.
+
+Copies on the laptop are outside this app's control, including after you delete a note here or uninstall the app.
 
 ## When the app uses the internet
 
