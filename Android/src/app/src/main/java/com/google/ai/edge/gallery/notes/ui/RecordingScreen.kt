@@ -160,6 +160,18 @@ fun RecordingScreen(
               { Text("Share text") },
               onClick = { pick { context.share(current, segments, voices) } },
             )
+            val inDiary = current.diaryDay != null
+            DropdownMenuItem(
+              { Text(if (inDiary) "Move to Notes" else "Move to diary") },
+              enabled = !busy,
+              onClick = {
+                pick {
+                  player.release()
+                  viewModel.move(current, toDiary = !inDiary)
+                  onBack()
+                }
+              },
+            )
             DropdownMenuItem(
               { Text("Summarize again") },
               enabled = !busy && current.step >= Step.TRANSCRIBED,
@@ -232,7 +244,7 @@ fun RecordingScreen(
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
       }
       PrimaryTabRow(selectedTabIndex = tab) {
-        listOf("Summary", "Transcript").forEachIndexed { i, label ->
+        listOf(if (current.diaryDay != null) "Entry" else "Summary", "Transcript").forEachIndexed { i, label ->
           Tab(tab == i, onClick = { tab = i }, text = { Text(label) })
         }
       }

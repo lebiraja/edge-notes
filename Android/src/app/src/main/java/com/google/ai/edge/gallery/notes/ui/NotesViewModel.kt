@@ -23,6 +23,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.ai.edge.gallery.notes.DiaryReminder
 import com.google.ai.edge.gallery.notes.NotesService
 import com.google.ai.edge.gallery.notes.audio.AudioImport
 import com.google.ai.edge.gallery.notes.audio.Wav
@@ -31,8 +32,10 @@ import com.google.ai.edge.gallery.notes.data.Recording
 import com.google.ai.edge.gallery.notes.data.RecordingStatus
 import com.google.ai.edge.gallery.notes.data.Segment
 import com.google.ai.edge.gallery.notes.data.Step
+import com.google.ai.edge.gallery.notes.data.Story
 import com.google.ai.edge.gallery.notes.data.Voice
 import com.google.ai.edge.gallery.notes.export.NotesPdf
+import com.google.ai.edge.gallery.notes.pipeline.SummaryModels
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -55,6 +58,13 @@ constructor(
   /** Null while loading. */
   val recordings: StateFlow<List<Recording>?> =
     repository.dao.recordings().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+  val diary: StateFlow<List<Recording>> =
+    repository.dao.diary().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+  val stories: StateFlow<List<Story>> =
+    repository.dao
+      .stories()
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+  val diaryAccess = DiaryAccess()
   val voices: StateFlow<List<Voice>> =
     repository.dao
       .voices()
@@ -62,6 +72,11 @@ constructor(
   val live = NotesService.live
   val message = MutableStateFlow<String?>(null)
   val importing = MutableStateFlow(false)
+
+  init {
+    // Force-stopping the app clears its alarms, so set the reminder again whenever it opens.
+    DiaryReminder.schedule(context)
+  }
 
   fun recording(id: Long) = repository.dao.recording(id)
 
@@ -76,17 +91,32 @@ constructor(
     viewModelScope.launch {
       val cutOff =
         repository.dao.withStatus(RecordingStatus.RECORDING).any { it.id != live.value?.id }
-      if (live.value == null && (cutOff || repository.dao.nextPending() != null)) {
+      if (
+        live.value == null &&
+          (cutOff ||
+            repository.dao.nextPending() != null ||
+            (repository.weeksToWrite().isNotEmpty() && SummaryModels.selected(context) != null))
+      ) {
         NotesService.process(context)
       }
     }
   }
 
-  fun record() = NotesService.start(context)
+  fun record(diary: Boolean = false) = NotesService.start(context, diary)
 
   fun stop() = NotesService.stop(context)
 
   fun rename(id: Long, title: String) = run { repository.dao.rename(id, title.trim()) }
+
+  /** Moves between Notes and the diary, and writes the recording up again to suit. */
+  fun move(recording: Recording, toDiary: Boolean) = run {
+    repository.move(recording, toDiary)
+    if (recording.step >= Step.TRANSCRIBED) {
+      repository.dao.setStep(recording.id, Step.TRANSCRIBED)
+      repository.dao.setStatus(recording.id, RecordingStatus.QUEUED)
+      NotesService.process(context)
+    }
+  }
 
   fun delete(recording: Recording) = run { repository.delete(recording) }
 

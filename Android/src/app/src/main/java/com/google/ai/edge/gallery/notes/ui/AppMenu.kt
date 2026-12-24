@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -51,6 +52,7 @@ import kotlinx.coroutines.launch
 
 enum class MenuItem(val label: String, val description: String, val icon: ImageVector) {
   NOTES("Notes", "Your recordings", Icons.Rounded.Mic),
+  DIARY("Diary", "Your days in your own words", Icons.AutoMirrored.Rounded.MenuBook),
   VOICES("Voices", "Name the people you record", Icons.Rounded.RecordVoiceOver),
   SPEECH("Speech", "Transcription languages", Icons.Rounded.Translate),
   CHAT("AI chat", "All Edge Gallery features", Icons.Rounded.AutoAwesome),

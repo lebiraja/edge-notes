@@ -101,7 +101,7 @@ class NotesService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
-      ACTION_START -> startRecording()
+      ACTION_START -> startRecording(intent.getBooleanExtra(EXTRA_DIARY, false))
       ACTION_STOP -> {
         stopRequested = true
         if (recordJob?.isActive != true && processJob?.isActive != true) stopIfIdle()
@@ -114,7 +114,7 @@ class NotesService : Service() {
     return START_NOT_STICKY
   }
 
-  private fun startRecording() {
+  private fun startRecording(diary: Boolean) {
     if (recordJob?.isActive == true) return
     if (
       ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
@@ -132,7 +132,7 @@ class NotesService : Service() {
     recordJob =
       scope.launch(Dispatchers.IO) {
         try {
-          record()
+          record(diary)
         } catch (e: Exception) {
           Log.e(TAG, "Recording failed", e)
         } finally {
@@ -144,7 +144,7 @@ class NotesService : Service() {
       }
   }
 
-  private suspend fun record() {
+  private suspend fun record(diary: Boolean) {
     if (repository.freeBytes() < MIN_FREE_BYTES) {
       alert("Not recording: storage is full", "Free up some space, then try again.")
       return
@@ -152,7 +152,8 @@ class NotesService : Service() {
     var mic = openMic()
     try {
       vibrate(1)
-      val recording = repository.newRecording(RecordingStatus.RECORDING)
+      val recording = repository.newRecording(RecordingStatus.RECORDING, diary = diary)
+      if (diary) DiaryReminder.dismiss(this)
       live_.value = LiveRecording(recording.id, recording.createdAt)
       Wav.Writer(repository.audio(recording)).use { out ->
         var reads = 0
@@ -232,10 +233,27 @@ class NotesService : Service() {
           val next = repository.dao.nextPending() ?: break
           process(next)
         }
+        writeStories()
         if (processJob === job) stopIfIdle()
       }
     processJob = job
     job.start()
+  }
+
+  /** Turns finished diary weeks into stories. One that fails is tried again on a later run. */
+  private suspend fun writeStories() {
+    for ((week, entries) in repository.weeksToWrite()) {
+      live.first { it == null }
+      update("Writing your week")
+      try {
+        if (!SummaryStage(this, repository).writeStory(week, entries)) return
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        Log.e(TAG, "Writing the week failed", e)
+        return
+      }
+    }
   }
 
   private suspend fun process(recording: Recording) {
@@ -389,20 +407,22 @@ class NotesService : Service() {
     private const val MIC_ATTEMPTS = 20
     private const val ACTION_START = "start"
     private const val ACTION_STOP = "stop"
+    private const val EXTRA_DIARY = "diary"
     private const val ACTION_PROCESS = "process"
     private const val MAX_WORK_MS = 12L * 60 * 60 * 1000
 
     private val live_ = MutableStateFlow<LiveRecording?>(null)
     val live: StateFlow<LiveRecording?> = live_
 
-    private fun send(context: Context, action: String) {
-      val intent = Intent(context, NotesService::class.java).setAction(action)
+    private fun send(context: Context, action: String, diary: Boolean = false) {
+      val intent =
+        Intent(context, NotesService::class.java).setAction(action).putExtra(EXTRA_DIARY, diary)
       // Stopping never needs a new foreground start: the service is already running.
       if (action == ACTION_STOP) context.startService(intent)
       else ContextCompat.startForegroundService(context, intent)
     }
 
-    fun start(context: Context) = send(context, ACTION_START)
+    fun start(context: Context, diary: Boolean = false) = send(context, ACTION_START, diary)
 
     fun stop(context: Context) = send(context, ACTION_STOP)
 

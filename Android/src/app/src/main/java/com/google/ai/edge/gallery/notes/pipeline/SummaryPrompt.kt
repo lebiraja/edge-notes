@@ -51,6 +51,46 @@ object SummaryPrompt {
       "Example memo: I visited the new shop the coffee is ninety rupees what if we met there every week\n" +
       "Example reply:\nNONE"
 
+  const val NO_SPEECH = "No speech was found in this recording."
+
+  const val DIARY_SYSTEM =
+    "You turn someone's spoken diary into written English. The transcript comes from speech " +
+      "recognition and may be in Tamil, Malayalam, Telugu, Kannada, Hindi, English or a mix. English " +
+      "words are often spelled in Indian scripts, and some words are misheard. Use only what was said."
+
+  private const val DIARY_ENTRY =
+    "Write this as a diary entry in the first person, in the speaker's own simple words, in short " +
+      "paragraphs. Drop filler words and repeats. Keep every event, name, number, place and feeling " +
+      "they mention. People correct themselves while talking: the last version they say is the right " +
+      "one, so write only that and never mention the earlier one. Do not add feelings, lessons, " +
+      "advice or a closing line that they did not say.\n" +
+      "Example transcript: um we met at the park no the beach and Ravi paid fifty no sixty rupees\n" +
+      "Example reply:\nTITLE: Meeting at the beach\nWe met at the beach. Ravi paid sixty rupees.\n" +
+      "Start with TITLE: and a specific title of at most 7 words. Write only the entry."
+
+  private const val DIARY_WEEK =
+    "Below are someone's diary entries from one week. Write the story of their week in the first " +
+      "person and past tense, in 100 to 150 words, as 2 or 3 flowing paragraphs. Do not go day by " +
+      "day and do not use day headings. Tell the main thread of the week from start to finish, " +
+      "joining things that belong together even if they happened on different days, then mention the " +
+      "rest briefly. Leave out small details like prices. Use only what the entries say: no invented " +
+      "events, feelings, lessons or advice.\n" +
+      "Start with TITLE: and a specific title of at most 7 words. Write only the story."
+
+  fun diaryEntry(transcript: String) = "$DIARY_ENTRY\n\nTranscript:\n$transcript"
+
+  /** @param entries the day's name and its text, in order. */
+  fun diaryWeek(entries: List<Pair<String, String>>) =
+    "$DIARY_WEEK\n\n" + entries.joinToString("\n\n") { (day, text) -> "$day:\n$text" }
+
+  /** Joins the written-up parts of one entry under the first part's title. */
+  fun diaryReply(parts: List<String>): String {
+    val parsed = parts.map(::parse)
+    val title = parsed.firstNotNullOfOrNull { it.first }
+    val body = parsed.map { it.second }.filter { it.isNotBlank() }.joinToString("\n\n")
+    return if (title == null) body else "TITLE: $title\n$body"
+  }
+
   private const val FORMAT =
     "Reply in English using exactly this layout, and leave out a section that has nothing in it:\n" +
       "TITLE: a specific title of at most 7 words\n" +
