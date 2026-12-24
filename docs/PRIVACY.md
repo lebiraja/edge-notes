@@ -12,7 +12,7 @@ Delete a recording from its menu, and remove a voice with **Forget** under **Voi
 
 ## Copying to your laptop
 
-If the Remote It Up app is installed on the same phone, it can read your notes and copy them to your own laptop over its encrypted link. There is no cloud service in between.
+If the Remote It Up app is installed on the same phone, it can read your notes and copy them to your own laptop over its encrypted link, once the transcript and summary are finished. There is no cloud service in between.
 
 - **Copied:** titles, summaries, transcripts with speaker names, and the audio.
 - **Never offered:** the diary, weekly stories, voiceprints and voice samples.

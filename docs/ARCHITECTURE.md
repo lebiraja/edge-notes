@@ -44,6 +44,7 @@ A diary entry is a recording with `diaryDay` set, so it goes through the same pi
 | call `withdrawn` with `keys` | Which of those are now in the diary, or were moved there and then deleted |
 
 - `LaptopNotes` has the rules. `visible` is the only gate, so lists, notes and audio cannot disagree about the diary.
+- Only a note with status `DONE` can be read. Others are listed with their status, so that the laptop does not take its copy for deleted while a note is written up again.
 - `revision` is a hash of what the note says, so the laptop fetches a note again only when it changed.
 - `Withdrawn` saves a note's key before the note moves into the diary, and drops it after the note has moved back. A crash in between hides a note; it never shows an entry.
 - `NotesRepository` announces database changes, at most every two seconds, while the app is running anyway.

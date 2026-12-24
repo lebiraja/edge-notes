@@ -37,7 +37,9 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * Lets Remote It Up copy notes to the user's own laptop. Read only, and the diary does not exist
- * here. The permission is checked in code as well, because the manifest does not cover [call].
+ * here. Unfinished notes are listed, so that a copy is not taken for deleted while its note is done
+ * again, but cannot be read. The permission is checked in code as well, because the manifest does
+ * not cover [call].
  */
 class NotesProvider : ContentProvider() {
   @EntryPoint
@@ -71,16 +73,17 @@ class NotesProvider : ContentProvider() {
   private fun list(): Cursor = runBlocking {
     val dao = repository.dao
     val recordings = dao.getNotes()
-    val segments = dao.getNotesSegments().groupBy { it.recordingId }
+    val segments = dao.getFinishedNotesSegments().groupBy { it.recordingId }
     val voices = voices()
     val withdrawn = repository.withdrawn.keys()
-    MatrixCursor(arrayOf("key", "revision", "audioBytes")).apply {
+    MatrixCursor(arrayOf("key", "status", "revision", "audioBytes")).apply {
       for (recording in recordings) {
         if (!LaptopNotes.visible(recording, withdrawn)) continue
         val lines = LaptopNotes.lines(segments[recording.id].orEmpty(), voices)
         addRow(
           arrayOf<Any>(
             recording.key.toString(),
+            LaptopNotes.status(recording.status),
             LaptopNotes.revision(recording, lines),
             audioBytes(recording),
           )
@@ -175,7 +178,9 @@ class NotesProvider : ContentProvider() {
 
   private suspend fun find(key: NoteKey): Recording? =
     repository.dao.getRecording(key.id)?.takeIf {
-      it.key == key && LaptopNotes.visible(it, repository.withdrawn.keys())
+      it.key == key &&
+        LaptopNotes.finished(it) &&
+        LaptopNotes.visible(it, repository.withdrawn.keys())
     }
 
   private suspend fun voices() = repository.dao.getVoices().associate { it.id to it.label }

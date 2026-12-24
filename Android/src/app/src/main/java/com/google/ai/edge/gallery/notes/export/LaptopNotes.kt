@@ -63,6 +63,9 @@ object LaptopNotes {
       recording.status != RecordingStatus.RECORDING &&
       recording.key.toString() !in withdrawn
 
+  /** Only a finished note is copied: transcript, speakers and summary are all there. */
+  fun finished(recording: Recording) = recording.status == RecordingStatus.DONE
+
   /** The [asked] keys that are in the diary now, or were moved there and then deleted. */
   fun withdrawn(asked: List<String>, moved: Set<String>, diary: List<Recording>): List<String> {
     val gone = moved + diary.map { it.key.toString() }

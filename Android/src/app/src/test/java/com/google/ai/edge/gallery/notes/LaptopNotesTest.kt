@@ -105,6 +105,12 @@ class LaptopNotesTest {
   }
 
   @Test
+  fun onlyFinishedNotesAreCopied() {
+    val finished = RecordingStatus.entries.filter { LaptopNotes.finished(note.copy(status = it)) }
+    assertEquals(listOf(RecordingStatus.DONE), finished)
+  }
+
+  @Test
   fun linesAreInOrderWithNamesAndWithoutEmptyOnes() {
     assertEquals(
       """[{"start":0,"end":800,"speaker":"Asha","language":"en","text":"Shall we?"},""" +

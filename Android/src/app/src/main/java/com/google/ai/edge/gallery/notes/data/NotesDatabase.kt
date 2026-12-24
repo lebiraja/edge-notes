@@ -189,9 +189,10 @@ interface NotesDao {
   suspend fun getSegments(id: Long): List<Segment>
 
   @Query(
-    "SELECT * FROM segments WHERE recordingId IN (SELECT id FROM recordings WHERE diaryDay IS NULL)"
+    "SELECT * FROM segments WHERE recordingId IN " +
+      "(SELECT id FROM recordings WHERE diaryDay IS NULL AND status = 'DONE')"
   )
-  suspend fun getNotesSegments(): List<Segment>
+  suspend fun getFinishedNotesSegments(): List<Segment>
 
   @Insert suspend fun insertSegments(segments: List<Segment>)
 

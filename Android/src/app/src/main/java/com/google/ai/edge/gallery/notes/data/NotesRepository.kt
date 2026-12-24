@@ -19,6 +19,7 @@ package com.google.ai.edge.gallery.notes.data
 import android.content.Context
 import androidx.room.Room
 import com.google.ai.edge.gallery.notes.audio.Wav
+import com.google.ai.edge.gallery.notes.export.LaptopNotes
 import com.google.ai.edge.gallery.notes.export.NotesProvider
 import com.google.ai.edge.gallery.notes.pipeline.SpeakerLinker
 import com.google.ai.edge.gallery.notes.pipeline.SummaryPrompt
@@ -35,18 +36,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Owns the notes database and audio files. All of it is internal storage, kept across updates. */
 @Singleton
 class NotesRepository @Inject constructor(@ApplicationContext private val context: Context) {
-  private val database =
+  val dao: NotesDao =
     Room.databaseBuilder(context, NotesDatabase::class.java, "notes.db")
       .addMigrations(NotesDatabase.MIGRATION_1_2)
       .build()
-  val dao: NotesDao = database.dao()
+      .dao()
 
   val withdrawn = Withdrawn(File(context.filesDir, "withdrawn"))
 
@@ -55,9 +60,13 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
 
   init {
     // Tells Remote It Up that there is something new to copy, without it having to ask again.
+    // Progress on an unfinished note is not: that would wake it every few seconds.
     CoroutineScope(Dispatchers.IO).launch {
-      database.invalidationTracker
-        .createFlow("recordings", "segments", "voices", emitInitialState = false)
+      val notes =
+        dao.recordings().map { all -> all.map { it.key to it.takeIf(LaptopNotes::finished) } }
+      val voices = dao.voices().map { all -> all.map { it.id to it.label } }
+      combine(notes.distinctUntilChanged(), voices.distinctUntilChanged(), ::Pair)
+        .drop(1)
         .conflate()
         .collect {
           context.contentResolver.notifyChange(NotesProvider.notes(context), null)
