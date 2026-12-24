@@ -42,8 +42,9 @@ import com.google.ai.edge.gallery.notes.ui.LiveRecordingScreen
 import com.google.ai.edge.gallery.ui.theme.GalleryTheme
 
 /**
- * What holding the power button opens, as the phone's assistant app. Every launch toggles recording:
- * start if idle, stop if recording. The window is see-through, so the current app stays visible, or
+ * What holding power opens when this is the phone's assistant app, and what holding both volume
+ * buttons opens when it is their shortcut. Every launch toggles recording: start if idle, stop if
+ * recording. The window is see-through, so the current app stays visible, or
  * the wallpaper when the phone is locked. Closing it never stops a recording.
  */
 class RecordActivity : ComponentActivity() {

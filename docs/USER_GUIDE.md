@@ -8,22 +8,38 @@
 
 After that, recording, transcription and summaries work without internet.
 
-## Power button
+## Recording button
 
-Android gives the power-button hold to the phone's assistant app, so Edge Notes has to be chosen as that app. It replaces Google Assistant or Gemini on that button.
+Pick one of these. You can also use the **Record note** icon in the app list, or assign it to any gesture that opens an app.
+
+### Both volume buttons
+
+This keeps your current assistant, so "Hey Google" goes on working.
+
+1. Open the phone's Settings, then **Accessibility**, and find **Record note**.
+2. Turn on its shortcut and choose **hold both volume keys**.
+3. If another feature such as TalkBack is on the same shortcut, turn that one off, or the phone asks which to use each time.
+
+It works on the lock screen, but the screen has to be on: if it is dark, press power once first.
+
+Edge Notes gets no accessibility access from this: Android only opens the recorder.
+
+### Power button
+
+Android gives the power-button hold to the phone's assistant app, so Edge Notes has to be chosen as that app. It replaces Google Assistant or Gemini on that button, and "Hey Google" stops working.
 
 1. Open the phone's Settings and search for **digital assistant app** or **default apps**.
 2. Choose **Edge Notes**.
 3. If holding power still opens the power menu, search Settings for **power button** and set the hold to open the digital assistant.
 
-Names differ between phones. You can also use the **Record note** icon in the app list, or assign it to any gesture that opens an app.
+Names differ between phones.
 
 ## Recording
 
-- Hold power to start. One vibration means it started, two mean it was saved.
+- Hold the button you chose to start. One vibration means it started, two mean it was saved.
 - Unlocked, a pill appears at the bottom. Tap outside it to hide it; recording continues.
 - Locked, the timer and stop button appear over your wallpaper. Old notes are never shown there.
-- Hold power again, or tap Stop, to finish.
+- Hold it again, or tap Stop, to finish.
 
 The phone then finds speakers, transcribes and summarises. You can lock it or use other apps. For long meetings, keep it charging. If Android closes the app, open it again and it continues from the last finished step.
 
@@ -44,7 +60,7 @@ Open **Diary** in the menu and tap **Record**, or tap the "How was your day?" re
 - **Voices.** Nothing you say in the diary is saved, listed or playable under **Voices**.
 - **Moving.** In a recording's menu (⋮), use **Move to diary** or **Move to Notes**. The text is written again to suit. The diary is never copied to a laptop, and a note moved into it is withdrawn from there.
 
-Holding power always makes a normal recording, not a diary entry.
+The recording button always makes a normal recording, not a diary entry.
 
 ## Voices
 

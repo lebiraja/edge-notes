@@ -60,7 +60,7 @@ A diary entry is a recording with `diaryDay` set, so it goes through the same pi
 
 ## Lock screen
 
-As the assistant app, `NotesAssistantService` is called when power is held, including on the lock screen. It opens `RecordActivity`, a see-through window that toggles recording. It shows no past notes, because anyone can see a lock screen.
+As the assistant app, `NotesAssistantService` is called when power is held, including on the lock screen. It opens `RecordActivity`, a see-through window that toggles recording. `RecordActivity` is also an accessibility shortcut target, so Android can open it when both volume buttons are held; the app has no accessibility service. It shows no past notes, because anyone can see a lock screen.
 
 ## Measured accuracy
 
