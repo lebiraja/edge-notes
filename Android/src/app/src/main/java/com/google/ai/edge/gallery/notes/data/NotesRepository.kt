@@ -19,6 +19,7 @@ package com.google.ai.edge.gallery.notes.data
 import android.content.Context
 import androidx.room.Room
 import com.google.ai.edge.gallery.notes.audio.Wav
+import com.google.ai.edge.gallery.notes.pipeline.SpeakerLinker
 import com.google.ai.edge.gallery.notes.pipeline.SummaryPrompt
 import com.google.ai.edge.gallery.notes.pipeline.VoiceMath
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -148,26 +149,39 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
     val voice = voices.find { it.id == id } ?: return
     val same =
       voices.find { it.id != id && trimmed.isNotEmpty() && it.name.equals(trimmed, true) }
-    if (same == null) {
-      dao.renameVoice(id, trimmed.ifEmpty { null })
-      return
+    if (same == null) dao.renameVoice(id, trimmed.ifEmpty { null }) else merge(voice, same)
+    mergeDuplicateVoices()
+  }
+
+  /** Joins unnamed voices to the named person they surely are, so nobody has to be named twice. */
+  suspend fun mergeDuplicateVoices() {
+    val (named, unnamed) = dao.getVoices().partition { it.name != null }
+    fun prints(voices: List<Voice>) =
+      voices.associate { it.id to VoiceMath.fromBytes(it.embedding) }
+    for ((from, into) in SpeakerLinker.duplicates(prints(named), prints(unnamed))) {
+      // Read again, since each merge changes the named voice.
+      val current = dao.getVoices().associateBy { it.id }
+      merge(current[from] ?: continue, current[into] ?: continue)
     }
+  }
+
+  private suspend fun merge(voice: Voice, into: Voice) {
     val embedding =
       VoiceMath.blend(
-        VoiceMath.fromBytes(same.embedding),
-        same.seconds,
+        VoiceMath.fromBytes(into.embedding),
+        into.seconds,
         VoiceMath.fromBytes(voice.embedding),
         voice.seconds,
       )
     dao.mergeVoices(
-      from = id,
+      from = voice.id,
       merged =
-        same.copy(
+        into.copy(
           embedding = VoiceMath.toBytes(embedding),
-          seconds = same.seconds + voice.seconds,
+          seconds = into.seconds + voice.seconds,
         ),
     )
-    voiceSample(id).delete()
+    voiceSample(voice.id).delete()
   }
 
   suspend fun deleteVoice(id: Long) {
