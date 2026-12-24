@@ -248,7 +248,7 @@ private fun LockedRecorder(phase: Phase, elapsed: Long, levels: Levels, onStop: 
           StopButton(84.dp, onStop)
           Spacer(Modifier.height(16.dp))
           Text(
-            "Hold power again to stop",
+            "Tap to stop",
             color = Color.White.copy(alpha = 0.85f),
             style = MaterialTheme.typography.bodyMedium,
           )

@@ -6,7 +6,7 @@
 
 An Android meeting recorder that transcribes, tells speakers apart and writes a summary, all on the phone. Every Edge Gallery feature is still in the app.
 
-Hold the power button to start recording, even when the phone is locked. Hold it again to stop.
+Hold the power button, or both volume buttons, to start recording, even when the phone is locked. Hold it again to stop.
 
 > Edge Notes is an independent fork. It is not made, endorsed or supported by Google.
 
