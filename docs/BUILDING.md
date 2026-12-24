@@ -1,6 +1,6 @@
 # Building
 
-You need JDK 17 or newer, the Android SDK with platform 37, and about 10 GB of disk space.
+You need JDK 17 or newer, the Android SDK with platform 37, about 10 GB of disk space and 8 GB of free memory.
 
 ```sh
 git clone https://github.com/lebiraja/edge-notes.git
