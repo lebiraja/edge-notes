@@ -86,7 +86,9 @@ class NotesPdf {
         text("Transcript", heading, before = 0f)
         line()
         for (turn in turns) {
-          val name = turn.voiceId?.let(voices::get)?.label ?: "Unknown"
+          val name =
+            if (recording.diaryDay != null) ""
+            else turn.voiceId?.let(voices::get)?.label ?: "Unknown"
           text(speaker(name, turn), body, before = 10f, keep = 34f)
           text(turn.text, body, before = 2f)
         }

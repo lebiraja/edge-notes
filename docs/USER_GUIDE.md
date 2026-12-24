@@ -41,6 +41,7 @@ Open **Diary** in the menu and tap **Record**, or tap the "How was your day?" re
 - **Days.** Coloured days have entries. Anything recorded before 4 in the morning counts as the day before.
 - **Your week.** After a week with at least two entries, a short story of the week appears under its days. It is written when you record on Sunday, or the next time you open the app after the week ends. It is written again if you change that week's entries.
 - **Lock.** The diary opens with the phone's fingerprint, face or PIN, and locks again after a minute away from the app. If the phone has no screen lock, the diary is not locked.
+- **Voices.** Nothing you say in the diary is saved, listed or playable under **Voices**.
 - **Moving.** In a recording's menu (⋮), use **Move to diary** or **Move to Notes**. The text is written again to suit.
 
 Holding power always makes a normal recording, not a diary entry.

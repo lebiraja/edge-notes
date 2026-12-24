@@ -272,7 +272,7 @@ fun RecordingScreen(
                 .padding(12.dp)
             ) {
               Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                if (current.diaryDay == null) Text(
                   voice?.label ?: "Unknown",
                   style = MaterialTheme.typography.labelLarge,
                   color = speakerColor(segment.voiceId),
@@ -333,7 +333,8 @@ private fun android.content.Context.share(
     segments
       .filter { !it.text.isNullOrBlank() }
       .joinToString("\n") {
-        "[${formatTime(it.startMs)}] ${voices[it.voiceId]?.label ?: "Unknown"}: ${it.text}"
+        val name = if (recording.diaryDay != null) "" else "${voices[it.voiceId]?.label ?: "Unknown"}: "
+        "[${formatTime(it.startMs)}] $name${it.text}"
       }
   val text = listOfNotNull("# ${recording.title}", recording.summary, "## Transcript", transcript)
   startActivity(

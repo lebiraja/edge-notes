@@ -76,6 +76,7 @@ constructor(
   init {
     // Force-stopping the app clears its alarms, so set the reminder again whenever it opens.
     DiaryReminder.schedule(context)
+    run { repository.removeDiaryFromVoices() }
   }
 
   fun recording(id: Long) = repository.dao.recording(id)
@@ -111,8 +112,10 @@ constructor(
   /** Moves between Notes and the diary, and writes the recording up again to suit. */
   fun move(recording: Recording, toDiary: Boolean) = run {
     repository.move(recording, toDiary)
-    if (recording.step >= Step.TRANSCRIBED) {
-      repository.dao.setStep(recording.id, Step.TRANSCRIBED)
+    // Entries have no saved voices, so a recording leaving the diary starts by finding its speakers.
+    val step = if (toDiary) Step.TRANSCRIBED else Step.NONE
+    if (recording.step >= step) {
+      repository.dao.setStep(recording.id, step)
       repository.dao.setStatus(recording.id, RecordingStatus.QUEUED)
       NotesService.process(context)
     }

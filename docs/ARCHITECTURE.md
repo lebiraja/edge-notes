@@ -30,6 +30,7 @@ A diary entry is a recording with `diaryDay` set, so it goes through the same pi
 - `NotesService` writes waiting weekly stories after the recording queue is empty. Changing an entry deletes its week's story, so it is written again.
 - `DiaryReminder` sets one exact alarm at a time, and sets it again after it fires, after a restart, an update or a clock change, and when the app opens.
 - `DiaryLock` hides the diary screens behind Android's own fingerprint, face or PIN prompt. It guards the screens only; the files are protected by Android's app storage, like every other recording.
+- Entries never create or change a saved voice, because Voices is not locked. `NotesRepository.removeDiaryFromVoices` clears up when a recording is moved into the diary.
 
 ## Storage
 

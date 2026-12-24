@@ -29,6 +29,8 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Owns the notes database and audio files. All of it is internal storage, kept across updates. */
 @Singleton
@@ -86,6 +88,34 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
     val day = Diary.dayOf(recording.createdAt).toEpochDay()
     dao.setDiaryDay(recording.id, if (toDiary) day else null)
     dropStory(recording.diaryDay ?: day)
+    if (toDiary) removeDiaryFromVoices()
+  }
+
+  /**
+   * The diary is locked and Voices is not, so nothing from an entry may be heard or listed there.
+   * New entries never save a voice; this clears up after recordings moved into the diary, and after
+   * the first diary version, which did save them. Unlinking comes last, so a crash only repeats it.
+   */
+  suspend fun removeDiaryFromVoices() = withContext(Dispatchers.IO) {
+    val voices = dao.getVoices().associateBy { it.id }
+    for (id in dao.diaryVoices()) {
+      voiceSample(id).delete()
+      val spoken = dao.longestInNotes(id)
+      val source = spoken?.let { dao.getRecording(it.recordingId) }
+      if (source != null) {
+        val start = spoken.startMs * Wav.RATE / 1000
+        saveSample(id, source, start, (spoken.endMs - spoken.startMs) * Wav.RATE / 1000)
+      } else if (voices[id]?.name == null) {
+        dao.deleteVoice(id)
+      }
+    }
+    dao.unlinkDiaryVoices()
+  }
+
+  /** Saves a short clip of a voice. Positions are in samples. */
+  fun saveSample(voiceId: Long, recording: Recording, start: Long, length: Long) {
+    val count = minOf(length, SAMPLE_SECONDS * Wav.RATE.toLong()).toInt()
+    Wav.write(voiceSample(voiceId), Wav.read(audio(recording), start, count))
   }
 
   /** Removes the story of a day's week because its entries changed. It is written again later. */
@@ -147,5 +177,6 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
 
   companion object {
     const val MIN_RECORDING_MS = 1000L
+    private const val SAMPLE_SECONDS = 8
   }
 }

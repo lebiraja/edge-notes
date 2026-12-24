@@ -192,6 +192,26 @@ interface NotesDao {
 
   @Query("DELETE FROM segments WHERE recordingId = :id") suspend fun deleteSegments(id: Long)
 
+  /** Voices linked to diary entries. */
+  @Query(
+    "SELECT DISTINCT voiceId FROM segments WHERE voiceId IS NOT NULL AND recordingId IN " +
+      "(SELECT id FROM recordings WHERE diaryDay IS NOT NULL)"
+  )
+  suspend fun diaryVoices(): List<Long>
+
+  @Query(
+    "UPDATE segments SET voiceId = NULL WHERE recordingId IN " +
+      "(SELECT id FROM recordings WHERE diaryDay IS NOT NULL)"
+  )
+  suspend fun unlinkDiaryVoices()
+
+  /** The longest thing a voice says outside the diary. */
+  @Query(
+    "SELECT * FROM segments WHERE voiceId = :voiceId AND recordingId IN " +
+      "(SELECT id FROM recordings WHERE diaryDay IS NULL) ORDER BY endMs - startMs DESC LIMIT 1"
+  )
+  suspend fun longestInNotes(voiceId: Long): Segment?
+
   @Query("SELECT * FROM voices ORDER BY name IS NULL, name COLLATE NOCASE, id")
   fun voices(): Flow<List<Voice>>
 
