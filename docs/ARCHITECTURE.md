@@ -38,9 +38,9 @@ A diary entry is a recording with `diaryDay` set, so it goes through the same pi
 
 | Request | Answer |
 | :--- | :--- |
-| query `/notes` | `key`, `revision` and `audioBytes` of every note |
-| query `/notes/<key>` | One note, with its transcript as JSON |
-| open `/notes/<key>/audio` | The WAV file |
+| query `/notes` | `key`, `status`, `revision` and `audioBytes` of every note |
+| query `/notes/<key>` | One finished note, with its transcript as JSON |
+| open `/notes/<key>/audio` | The WAV file of a finished note |
 | call `withdrawn` with `keys` | Which of those are now in the diary, or were moved there and then deleted |
 
 - `LaptopNotes` has the rules. `visible` is the only gate, so lists, notes and audio cannot disagree about the diary.
