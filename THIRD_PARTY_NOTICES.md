@@ -41,4 +41,4 @@ Other chat models offered by Edge Gallery have their own terms, shown on their m
 
 ## Names
 
-Google, Gemma, Android and other names belong to their owners and are used only to say what this project is built from. The launcher icon is still the one from Edge Gallery.
+Google, Gemma, Android and other names belong to their owners and are used only to say what this project is built from. The app icon is our own and is under the same licence as the code.

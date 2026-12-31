@@ -1,3 +1,4 @@
+# Modified in 2026 by Lebi Raja for Edge Notes.
 name: Build Android APK
 
 # Runs only when started by hand from the Actions tab.
@@ -17,7 +18,7 @@ jobs:
       matrix:
         include:
           - name: Unit tests
-            tasks: :app:testDebugUnitTest --tests '*PipelineLogicTest'
+            tasks: :app:testDebugUnitTest
           - name: Release APK
             tasks: :app:assembleRelease
     defaults:

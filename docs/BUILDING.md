@@ -19,10 +19,10 @@ The small speech models are in the repository, so the clone is about 170 MB. The
 ## Tests
 
 ```sh
-./gradlew :app:testDebugUnitTest --tests '*PipelineLogicTest'
+./gradlew :app:testDebugUnitTest
 ```
 
-These check speaker grouping and mixed-language text against reference results, plus language choice, summary parsing and PDF text. They do not run the models.
+These check speaker grouping and mixed-language text against reference results, plus language choice, summary parsing, PDF text, the diary's dates and what a laptop may copy. They do not run the models.
 
 ## Signing
 
