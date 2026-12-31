@@ -62,6 +62,7 @@ You need Android 12 or newer, an arm64 phone, and about 4 GB of free space for a
 - [Privacy](docs/PRIVACY.md)
 - [Models, libraries and their licences](THIRD_PARTY_NOTICES.md)
 - [Contributing](CONTRIBUTING.md)
+- [Reporting a security problem](SECURITY.md)
 - [Changes](CHANGELOG.md)
 - [Original Edge Gallery documents](docs/upstream)
 

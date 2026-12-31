@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Its own app icon and splash screen, in place of Edge Gallery's
 - Holding both volume buttons can start and stop a recording, so Edge Notes no longer has to replace the phone's assistant
 - Notes and recordings can be copied to your own laptop through the Remote It Up app; the diary never is
 - Diary: spoken daily entries, a 9 pm reminder, a calendar, a weekly story and a screen lock
