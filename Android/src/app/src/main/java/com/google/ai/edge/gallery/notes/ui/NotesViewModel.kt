@@ -76,7 +76,10 @@ constructor(
   init {
     // Force-stopping the app clears its alarms, so set the reminder again whenever it opens.
     DiaryReminder.schedule(context)
-    run { repository.removeDiaryFromVoices() }
+    run {
+      repository.removeDiaryFromVoices()
+      repository.deleteOrphanedCaches()
+    }
   }
 
   fun recording(id: Long) = repository.dao.recording(id)

@@ -19,7 +19,9 @@ package com.google.ai.edge.gallery.notes
 import com.google.ai.edge.gallery.notes.audio.Decimator
 import com.google.ai.edge.gallery.notes.audio.Resampler
 import com.google.ai.edge.gallery.notes.audio.Wav
+import com.google.ai.edge.gallery.notes.data.CrashGuard
 import com.google.ai.edge.gallery.notes.data.Segment
+import com.google.ai.edge.gallery.notes.data.orphans
 import com.google.ai.edge.gallery.notes.export.PdfText
 import com.google.ai.edge.gallery.notes.pipeline.LanguageVote
 import com.google.ai.edge.gallery.notes.pipeline.LocalSpeaker
@@ -41,6 +43,7 @@ import java.io.RandomAccessFile
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -536,5 +539,32 @@ class PipelineLogicTest {
     assertFalse(file.exists())
     assertTrue(File(dir, "damaged").exists())
     dir.deleteRecursively()
+  }
+
+  @Test
+  fun aRecordingThatCrashesTheAppIsSetAside() {
+    val mark = File(File.createTempFile("guard", "").apply { delete() }, "working")
+    // A new guard each time, as after a crash.
+    repeat(3) { assertTrue("try ${it + 1}", CrashGuard(mark).start("7 0")) }
+    assertFalse("three crashes", CrashGuard(mark).start("7 0"))
+    assertTrue("Retry gets new tries", CrashGuard(mark).start("7 0"))
+    assertTrue(CrashGuard(mark).start("7 0"))
+    assertTrue("it got further, so it is not stuck", CrashGuard(mark).start("7 1"))
+    repeat(5) {
+      assertTrue("ended without a crash", CrashGuard(mark).start("8 0"))
+      CrashGuard(mark).finish()
+    }
+    mark.writeText("")
+    assertTrue("a cut-off mark counts for nothing", CrashGuard(mark).start("7 0"))
+    mark.parentFile!!.deleteRecursively()
+  }
+
+  @Test
+  fun nothingIsKeptOfADeletedRecording() = runBlocking {
+    val caches = File.createTempFile("speech", "").apply { delete() }
+    for (id in listOf(3, 4, 5)) File(caches, "$id").mkdirs()
+    assertEquals(listOf("3", "5"), orphans(caches) { it == 4L }.map { it.name }.sorted())
+    caches.deleteRecursively()
+    assertEquals(emptyList<File>(), orphans(caches) { false })
   }
 }
