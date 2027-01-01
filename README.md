@@ -34,8 +34,8 @@ One 90-minute audio file on a Nothing Phone (2) (Snapdragon 8+ Gen 1, 12 GB RAM)
 
 | Step | Time |
 | :--- | ---: |
-| Finding speakers | 4 min 26 s |
-| Transcription | 15 min 44 s |
+| Finding speakers | 4 min 15 s |
+| Transcription | 10 min 17 s |
 | Summary | 2 min 54 s |
 
 An hour of audio takes about 115 MB. The app sets no length limit.
