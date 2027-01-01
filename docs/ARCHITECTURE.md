@@ -22,6 +22,15 @@ Only one large step is in memory at a time. Each finished step is saved, so work
    The Indian language is chosen per speaker, by a vote between the language detector and how well each model fits (`LanguageVote`). Only a sample of each speaker is read in every enabled language.
 4. **Summarise** (`SummaryStage`, `SummaryPrompt`). The transcript goes to a chat model through LiteRT-LM, on the GPU if possible and otherwise the CPU. Long meetings are split, each part becomes short notes, and the notes are combined. Short recordings of one person (`SummaryPrompt.isMemo`) are treated as voice memos: one question for the clean note and a second for the tasks, because a phone-sized model drops tasks when asked for both at once.
 
+## Fitting the phone
+
+`PhoneFit` sets what depends on the hardware.
+
+- **Threads.** The first recording over 5 minutes is used to time the speech model with 2, 4, 6 and 8 threads. It stops when more threads save less than 8%, and keeps the result until Android is updated. Until then, and for the small models, it is 4 threads or fewer.
+- **Memory.** Below 8 GB, speakers are analysed 4 windows at a time instead of 8, the chat model gets a 4096-token window instead of 8192, and the smallest downloaded chat model is used unless another was chosen.
+
+The speech models are the same on every phone, and they run on the processor, not on a GPU or NPU. The Speech page shows what was chosen.
+
 ## Diary
 
 A diary entry is a recording with `diaryDay` set, so it goes through the same pipeline. `SummaryStage` then writes it up as a diary entry instead of meeting notes.

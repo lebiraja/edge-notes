@@ -16,6 +16,7 @@
 
 package com.google.ai.edge.gallery.notes.ui
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +54,7 @@ import com.google.ai.edge.gallery.GalleryTopAppBar
 import com.google.ai.edge.gallery.data.AppBarAction
 import com.google.ai.edge.gallery.data.AppBarActionType
 import com.google.ai.edge.gallery.data.KEY_MODEL_DOWNLOAD_RECEIVED_BYTES
+import com.google.ai.edge.gallery.notes.pipeline.PhoneFit
 import com.google.ai.edge.gallery.notes.pipeline.SpeechLanguage
 import com.google.ai.edge.gallery.notes.pipeline.SpeechModels
 import com.google.ai.edge.gallery.notes.pipeline.SummaryModels
@@ -105,8 +107,21 @@ fun SpeechModelsScreen(onBack: () -> Unit, onChatModels: () -> Unit) {
           label = if (summaryModels?.isEmpty() == true) "Download Gemma 4 E2B" else "Manage chat models",
         )
       }
+      item { Heading("This phone", remember { phoneFit(context) }) }
     }
   }
+}
+
+private fun phoneFit(context: Context): String {
+  val gb = PhoneFit.memoryGb(context)
+  val measured = PhoneFit.measuredThreads(context)
+  val speed =
+    if (measured != null) "Transcription uses $measured of ${PhoneFit.cores} cores, the fastest when measured here."
+    else "Transcription uses ${PhoneFit.usualThreads} of ${PhoneFit.cores} cores until the first recording over 5 minutes, which is used to find the fastest number."
+  val memory =
+    if (gb >= PhoneFit.ROOMY_GB) "$gb GB of memory is enough for Gemma 4 E2B."
+    else "$gb GB of memory is less than the ${PhoneFit.ROOMY_GB} GB Gemma 4 E2B asks for. Summaries are written in smaller parts, and a smaller chat model is more likely to finish."
+  return "$speed $memory"
 }
 
 @Composable

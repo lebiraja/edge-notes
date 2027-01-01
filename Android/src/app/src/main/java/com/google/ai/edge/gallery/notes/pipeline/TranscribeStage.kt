@@ -49,6 +49,10 @@ class TranscribeStage(private val context: Context, private val repository: Note
       val start = share
       val missing = pieces.filter { cache.get(it, language) == null }
       if (missing.isNotEmpty()) {
+        if (recording.durationMs >= PhoneFit.WORTH_MEASURING_MS) {
+          val longest = missing.maxBy { it.endMs - it.startMs }
+          PhoneFit.measure(context, language, audio(recording, longest)) { checkpoint(start) }
+        }
         SpeechReader(context, language).use { reader ->
           missing.forEachIndexed { i, piece ->
             val track = reader.read(audio(recording, piece))

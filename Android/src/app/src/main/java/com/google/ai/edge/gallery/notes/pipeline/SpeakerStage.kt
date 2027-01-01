@@ -33,9 +33,10 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
     val hop = SpeakerBatch.STEP
     val windows = ((total - SpeakerBatch.WINDOW + hop - 1).coerceAtLeast(0) / hop + 1).toInt()
     val voices = mutableListOf<SpeakerBatch.Voice>()
+    val batch = PhoneFit.memory(context).windows
     VoiceReader(context).use { reader ->
-      for (first in 0 until windows step BATCH) {
-        val count = minOf(BATCH, windows - first)
+      for (first in 0 until windows step batch) {
+        val count = minOf(batch, windows - first)
         val size = (count - 1) * hop + SpeakerBatch.WINDOW
         voices += reader.read(Wav.read(file, first.toLong() * hop, size), first, count)
         // This also pauses the work while a new recording is running.
@@ -151,8 +152,6 @@ class SpeakerStage(private val context: Context, private val repository: NotesRe
   }
 
   private companion object {
-    /** Windows analysed together. */
-    const val BATCH = 8
     const val MAX_EMBED = 30L * Wav.RATE
     const val MIN_EMBED = Wav.RATE * 6 / 10
     const val MIN_LEARN_SECONDS = 5f

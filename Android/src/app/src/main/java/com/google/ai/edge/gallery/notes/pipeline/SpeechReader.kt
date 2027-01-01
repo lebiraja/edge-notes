@@ -25,12 +25,16 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /** Runs one language's speech model. Only one of these should be open at a time. */
-class SpeechReader(context: Context, language: SpeechLanguage) : AutoCloseable {
+class SpeechReader(
+  context: Context,
+  language: SpeechLanguage,
+  threads: Int = PhoneFit.speechThreads(context),
+) : AutoCloseable {
   private val env = OrtEnvironment.getEnvironment()
   private val features = session(env, SpeechModels.bundled(context, "features.onnx"))
   private val model =
     try {
-      session(env, SpeechModels.file(context, language))
+      session(env, SpeechModels.file(context, language), threads)
     } catch (e: Exception) {
       features.close()
       throw e
@@ -74,12 +78,15 @@ class SpeechReader(context: Context, language: SpeechLanguage) : AutoCloseable {
   }
 
   companion object {
-    private const val THREADS = 4
     private const val MIN_SAMPLES = 8000
 
-    fun session(env: OrtEnvironment, file: File): OrtSession =
+    fun session(
+      env: OrtEnvironment,
+      file: File,
+      threads: Int = PhoneFit.usualThreads,
+    ): OrtSession =
       OrtSession.SessionOptions().use {
-        it.setIntraOpNumThreads(THREADS)
+        it.setIntraOpNumThreads(threads)
         env.createSession(file.path, it)
       }
 
