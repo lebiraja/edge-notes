@@ -34,6 +34,8 @@ Only one large step is in memory at a time. Each finished step is saved, so work
 | A newer English model is available | The old one keeps working until the new one is downloaded from the Speech page, and is removed after that |
 | A piece holds only noise | Nothing is written for it |
 | A new recording starts | Waits until it has finished |
+| The app itself crashes on a recording | Tries three times, then marks it as failed and goes on with the next. Retry and Delete work (`CrashGuard`) |
+| A recording is deleted halfway | Its stored results are deleted too |
 
 ## Fitting the phone
 

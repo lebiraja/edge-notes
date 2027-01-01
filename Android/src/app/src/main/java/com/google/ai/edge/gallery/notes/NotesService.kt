@@ -38,6 +38,7 @@ import com.google.ai.edge.gallery.MainActivity
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.notes.audio.MicInput
 import com.google.ai.edge.gallery.notes.audio.Wav
+import com.google.ai.edge.gallery.notes.data.CrashGuard
 import com.google.ai.edge.gallery.notes.data.NotesRepository
 import com.google.ai.edge.gallery.notes.data.Recording
 import com.google.ai.edge.gallery.notes.data.RecordingStatus
@@ -49,6 +50,7 @@ import com.google.ai.edge.gallery.notes.pipeline.SummaryStage
 import com.google.ai.edge.gallery.notes.pipeline.TranscribeStage
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -266,10 +268,20 @@ class NotesService : Service() {
       dao.setStatus(recording.id, stage, progress)
       update("${stageLabel(stage)} ${(progress * 100).toInt()}%")
     }
+    val guard = CrashGuard(File(noBackupFilesDir, "working"))
+    /** One recording that crashes the app must not be picked first again forever. */
+    suspend fun canStart(step: Int): Boolean {
+      if (guard.start("${recording.id} $step")) return true
+      Log.e(TAG, "The app died ${CrashGuard.MAX_TRIES} times on ${recording.id} after step $step")
+      val error = "The app stopped ${CrashGuard.MAX_TRIES} times while working on this recording"
+      dao.setStatus(recording.id, RecordingStatus.FAILED, error = error)
+      return false
+    }
     val transcribe = TranscribeStage(this, repository)
     try {
       var step = recording.step
       if (step < Step.SPEAKERS) {
+        if (!canStart(step)) return
         report(0f)
         transcribe.openEarly(recording, SpeechModels.spoken(this))
         timed(recording, stage) { SpeakerStage(this, repository).run(recording, ::report) }
@@ -281,12 +293,14 @@ class NotesService : Service() {
           dao.setStatus(recording.id, RecordingStatus.NEEDS_SPEECH_MODEL)
           return
         }
+        if (!canStart(step)) return
         stage = RecordingStatus.TRANSCRIBING
         report(0f)
         timed(recording, stage) { transcribe.run(recording, languages, ::report) }
         step = Step.TRANSCRIBED
       }
       if (step < Step.SUMMARIZED) {
+        if (!canStart(step)) return
         stage = RecordingStatus.SUMMARIZING
         report(0f)
         if (!timed(recording, stage) { SummaryStage(this, repository).run(recording, ::report) }) {
@@ -305,6 +319,7 @@ class NotesService : Service() {
       Log.e(TAG, "Processing ${recording.id} failed at $stage", e)
       dao.setStatus(recording.id, RecordingStatus.FAILED, error = "${stageLabel(stage)}: ${e.message}")
     } finally {
+      guard.finish()
       transcribe.close()
     }
   }

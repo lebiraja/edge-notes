@@ -179,7 +179,18 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
     dao.deleteRecording(recording.id)
     recording.diaryDay?.let { dropStory(it) }
     audio(recording).delete()
+    speechCache(recording.id).deleteRecursively()
   }
+
+  /** What the speech models heard so far. Private like the recording, and deleted with it. */
+  fun speechCache(id: Long) = File(speechCaches, id.toString())
+
+  private val speechCaches = File(context.cacheDir, "speech")
+
+  /** Removes what earlier versions of the app left behind when a recording was deleted. */
+  suspend fun deleteOrphanedCaches() =
+    withContext(Dispatchers.IO) { orphans(speechCaches) { dao.getRecording(it) != null } }
+      .forEach { it.deleteRecursively() }
 
   /** Names a voice. Giving it the name of another voice merges the two. */
   suspend fun nameVoice(id: Long, name: String) {
@@ -234,3 +245,7 @@ class NotesRepository @Inject constructor(@ApplicationContext private val contex
     private const val MIN_NOTIFY_GAP_MS = 2000L
   }
 }
+
+/** The folders in [caches] whose recording no longer exists. */
+internal suspend fun orphans(caches: File, exists: suspend (Long) -> Boolean): List<File> =
+  caches.listFiles().orEmpty().filter { dir -> dir.name.toLongOrNull()?.let { exists(it) } != true }

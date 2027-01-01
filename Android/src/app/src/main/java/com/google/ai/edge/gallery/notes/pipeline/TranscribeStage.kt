@@ -28,7 +28,6 @@ import com.google.ai.edge.gallery.notes.data.NotesRepository
 import com.google.ai.edge.gallery.notes.data.Recording
 import com.google.ai.edge.gallery.notes.data.Segment
 import com.google.ai.edge.gallery.notes.data.Step
-import java.io.File
 import java.nio.FloatBuffer
 import java.util.concurrent.CompletableFuture
 
@@ -86,7 +85,7 @@ class TranscribeStage(private val context: Context, private val repository: Note
     check(models.isNotEmpty()) { "The speech models were removed" }
     val cache =
       TrackCache(
-        File(context.cacheDir, "speech/${recording.id}"),
+        repository.speechCache(recording.id),
         models.mapValues { it.value.version },
       )
     val indic = models.keys.filter { it != SpeechLanguage.ENGLISH }
