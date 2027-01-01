@@ -53,9 +53,10 @@ class PhoneFitTest {
 
   @Test
   fun readsMemoryAsTheSizeOnTheBox() {
-    assertEquals(12, PhoneFit.gigabytes(11_700_000_000))
-    assertEquals(8, PhoneFit.gigabytes(7_800_000_000))
-    assertEquals(6, PhoneFit.gigabytes(5_700_000_000))
+    fun reported(gb: Double) = (gb * 1024 * 1024 * 1024).toLong()
+    assertEquals(12, PhoneFit.gigabytes(reported(11.3)))
+    assertEquals(8, PhoneFit.gigabytes(reported(7.4)))
+    assertEquals(6, PhoneFit.gigabytes(reported(5.5)))
   }
 
   @Test
