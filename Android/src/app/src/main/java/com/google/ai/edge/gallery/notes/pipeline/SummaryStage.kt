@@ -48,7 +48,7 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
   suspend fun run(recording: Recording, onProgress: suspend (Float) -> Unit): Boolean {
     val dao = repository.dao
     val names = dao.getVoices().associate { it.id to it.label }
-    val segments = dao.getSegments(recording.id).filter { !it.text.isNullOrBlank() }
+    val segments = dao.getSegments(recording.id).filter { SpeechBlend.hasWords(it.text) }
     val memo =
       SummaryPrompt.isMemo(recording.durationMs, segments.map { it.voiceId to it.endMs - it.startMs })
     val lines =

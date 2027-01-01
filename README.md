@@ -34,8 +34,8 @@ One 90-minute audio file on a Nothing Phone (2) (Snapdragon 8+ Gen 1, 12 GB RAM)
 
 | Step | Time |
 | :--- | ---: |
-| Finding speakers | 4 min 26 s |
-| Transcription | 15 min 44 s |
+| Finding speakers | 4 min 15 s |
+| Transcription | 10 min 17 s |
 | Summary | 2 min 54 s |
 
 An hour of audio takes about 115 MB. The app sets no length limit.
@@ -77,9 +77,9 @@ Edge Notes exists because of other people's work:
 - **Google AI Edge Gallery** by Google: the app this one is built from, including its design, chat and model manager.
 - **Gemma** and **LiteRT-LM** by Google: summaries.
 - **IndicConformer** by AI4Bharat: Indian-language transcription.
-- **NeMo FastConformer** by NVIDIA: English transcription.
+- **Parakeet** and **NeMo FastConformer** by NVIDIA: English transcription.
 - **sherpa-onnx** by the k2-fsa team: speech runtime and model conversions.
-- **NiranjanYadavIN**: phone-ready exports of the transcription models.
+- **NiranjanYadavIN** and **VocaHQ**: phone-ready exports of the transcription models.
 - **pyannote**, **WeSpeaker** and **3D-Speaker**: speaker detection and voiceprints.
 - **SpeechBrain**: spoken language detection.
 - **ONNX Runtime** by Microsoft.

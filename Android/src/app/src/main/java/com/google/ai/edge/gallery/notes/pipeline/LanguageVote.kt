@@ -16,6 +16,8 @@
 
 package com.google.ai.edge.gallery.notes.pipeline
 
+import kotlin.math.exp
+
 /**
  * Picks the Indian language of each piece. A speaker's pieces vote together, weighted by how
  * clearly each one is not English, so one unclear piece cannot switch the script.
@@ -23,17 +25,40 @@ package com.google.ai.edge.gallery.notes.pipeline
 object LanguageVote {
   private const val OTHERS = 0.25f
   private const val CLEAR = 30f
+  private const val WORTH_TRYING = 0.05f
 
   /** @param scores log-score per language index; empty when the piece is all English. */
   class Item(val speaker: Long?, val margin: Float, val scores: Map<Int, Float>)
+
+  /**
+   * The one or two languages worth reading a speaker's samples in, best first. Opening a model takes
+   * longer than reading a short recording with it, so the small detector rules most of them out.
+   *
+   * @param heard how long each sample is, with its log-score per language index
+   */
+  fun shortlist(heard: List<Pair<Float, Map<Int, Float>>>, languages: List<Int>): List<Int> {
+    val shares = languages.associateWith { 0f }.toMutableMap()
+    for ((length, scores) in heard) {
+      val top = languages.maxOf { scores.getValue(it) }
+      val odds = languages.associateWith { exp(scores.getValue(it) - top) }
+      val total = odds.values.sum()
+      for ((l, o) in odds) shares[l] = shares.getValue(l) + length * o / total
+    }
+    val all = shares.values.sum()
+    val best = languages.sortedByDescending { shares.getValue(it) }.take(2)
+    return best.filterIndexed { i, l -> i == 0 || shares.getValue(l) > WORTH_TRYING * all }
+  }
 
   /** Average score per language for every speaker, helped a little by the whole recording. */
   fun speakers(items: List<Item>, languages: List<Int>): Map<Long?, Map<Int, Float>> =
     items
       .groupBy { it.speaker }
       .mapValues { (_, own) ->
-        val weight = own.weight() + OTHERS * items.weight()
-        languages.associateWith { l -> (own.sum(l) + OTHERS * items.sum(l)) / maxOf(weight, 1e-6f) }
+        languages.associateWith { l ->
+          // Speakers are not all read in the same languages.
+          val weight = own.weight(l) + OTHERS * items.weight(l)
+          (own.sum(l) + OTHERS * items.sum(l)) / maxOf(weight, 1e-6f)
+        }
       }
 
   /** A long, clearly non-English piece can overrule what the speaker usually speaks. */
@@ -42,7 +67,7 @@ object LanguageVote {
     return languages.maxBy { (speaker[it] ?: 0f) + own * (item.scores[it] ?: 0f) }
   }
 
-  private fun List<Item>.weight() = map { it.margin }.sum()
+  private fun List<Item>.weight(l: Int) = filter { l in it.scores }.map { it.margin }.sum()
 
   private fun List<Item>.sum(l: Int) = map { it.margin * (it.scores[l] ?: 0f) }.sum()
 }

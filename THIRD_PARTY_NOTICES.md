@@ -25,7 +25,8 @@ Paths are under `Android/src/app/`.
 | Model | Source | Licence |
 | :--- | :--- | :--- |
 | IndicConformer CTC for Tamil, Malayalam, Telugu, Kannada and Hindi | [AI4Bharat](https://github.com/AI4Bharat/IndicConformerASR), 8-bit ONNX exports by [NiranjanYadavIN](https://huggingface.co/NiranjanYadavIN/indicconformer-sherpa-onnx) | MIT (model), Apache 2.0 (export repository) |
-| FastConformer CTC for English (`sherpa-onnx-nemo-fast-conformer-ctc-en-24500`) | [NVIDIA NeMo](https://github.com/NVIDIA/NeMo), via sherpa-onnx and the same export repository | CC BY 4.0, as stated by the export repository |
+| Parakeet TDT-CTC 110M for English, CTC branch | [NVIDIA](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m), ONNX export by [csukuangfj](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000), made 8-bit by [VocaHQ](https://huggingface.co/VocaHQ/sherpa-onnx-nemo-parakeet-tdt-ctc-110m-en-int8) | CC BY 4.0 |
+| FastConformer CTC for English (`sherpa-onnx-nemo-fast-conformer-ctc-en-24500`), no longer offered but still used where it was already downloaded | [NVIDIA NeMo](https://github.com/NVIDIA/NeMo), via sherpa-onnx and the same export repository | CC BY 4.0, as stated by the export repository |
 | Gemma 4 E2B | [Google, LiteRT-LM build](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | Apache 2.0 |
 
 Other chat models offered by Edge Gallery have their own terms, shown on their model pages.

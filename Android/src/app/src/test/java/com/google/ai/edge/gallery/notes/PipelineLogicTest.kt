@@ -29,10 +29,12 @@ import com.google.ai.edge.gallery.notes.pipeline.SpeakerLinker
 import com.google.ai.edge.gallery.notes.pipeline.SpeechBlend
 import com.google.ai.edge.gallery.notes.pipeline.SpeechCuts
 import com.google.ai.edge.gallery.notes.pipeline.SpeechLanguage
+import com.google.ai.edge.gallery.notes.pipeline.SpeechModels
 import com.google.ai.edge.gallery.notes.pipeline.SummaryPrompt
 import com.google.ai.edge.gallery.notes.pipeline.Track
 import com.google.ai.edge.gallery.notes.pipeline.TrackCache
 import com.google.ai.edge.gallery.notes.pipeline.VoiceMath
+import com.google.ai.edge.gallery.notes.pipeline.readsNothing
 import com.google.gson.Gson
 import java.io.File
 import java.io.RandomAccessFile
@@ -158,7 +160,7 @@ class PipelineLogicTest {
         it.substringBeforeLast(' ')
       }
     val indic = tokens("tokens_indic.txt")
-    val english = tokens("tokens_en.txt")
+    val english = tokens("tokens_en_parakeet.txt")
     for (c in cases) {
       val en = SpeechBlend.alignEnglish(c.en.track())
       assertEquals(c.text, SpeechBlend.blend(c.indic.track(), indic, en, english).text)
@@ -171,6 +173,105 @@ class PipelineLogicTest {
         )
         .margin > 30f
     )
+  }
+
+  /** One word every ten frames, as both models hear it, with a confidence for each frame. */
+  private fun spoken(words: Int, confidence: (Int) -> Float) =
+    Track(IntArray(words * 10) { if (it % 10 == 5) 0 else 1 }, FloatArray(words * 10, confidence))
+
+  private val tamil = listOf("▁வணக்கம்", "<blk>")
+  private val latin = listOf("▁hello", "<blk>")
+
+  @Test
+  fun accentedEnglishKeepsItsScript() {
+    // The Tamil model is a little surer all the way through, as it is for an Indian accent.
+    val result = SpeechBlend.blend(spoken(20) { -0.12f }, tamil, spoken(20) { -0.2f }, latin)
+    assertEquals(List(20) { "hello" }.joinToString(" "), result.text)
+    assertFalse(result.hasIndic)
+  }
+
+  @Test
+  fun aTamilPhraseInsideEnglishStaysTamil() {
+    fun inPhrase(t: Int) = t in 80 until 120
+    val english = spoken(20) { if (inPhrase(it)) -0.7f else -0.1f }
+    val result = SpeechBlend.blend(spoken(20) { if (inPhrase(it)) -0.05f else -0.3f }, tamil, english, latin)
+    assertEquals(4, result.text.split(" ").count { it == "வணக்கம்" })
+    assertEquals(16, result.text.split(" ").count { it == "hello" })
+    // So the Tamil model has to be asked about it, although it is English on average.
+    assertFalse(SpeechBlend.clearlyEnglish(english))
+    assertTrue(SpeechBlend.clearlyEnglish(spoken(20) { -0.15f }))
+  }
+
+  @Test
+  fun englishGuessesAreNotMixedIntoTamil() {
+    val result =
+      SpeechBlend.blend(
+        spoken(20) { if (it in 80 until 120) -0.9f else -0.2f },
+        tamil,
+        spoken(20) { if (it in 80 until 120) -0.3f else -0.8f },
+        latin,
+      )
+    assertEquals(List(20) { "வணக்கம்" }.joinToString(" "), result.text)
+  }
+
+  @Test
+  fun anEnglishSentenceNextToATamilOneStaysEnglish() {
+    // Averaged over both sentences, the English model looks like it is only guessing.
+    val english = spoken(40) { if (it < 200) -0.1f else -0.9f }
+    val result = SpeechBlend.blend(spoken(40) { if (it < 200) -0.3f else -0.1f }, tamil, english, latin)
+    assertEquals(20, result.text.split(" ").count { it == "hello" })
+    assertEquals(20, result.text.split(" ").count { it == "வணக்கம்" })
+  }
+
+  @Test
+  fun onlyLikelyLanguagesAreTried() {
+    fun heard(vararg scores: Float) = 100f to scores.withIndex().associate { it.index to it.value }
+    val all = listOf(0, 1, 2)
+    assertEquals(listOf(1), LanguageVote.shortlist(listOf(heard(-9f, -0.1f, -8f)), all))
+    assertEquals(listOf(0, 2), LanguageVote.shortlist(listOf(heard(-0.5f, -9f, -1.5f)), all))
+    // A long clear sample counts for more than a short doubtful one.
+    val short = 5f to mapOf(0 to -5f, 1 to -5f, 2 to -0.1f)
+    assertEquals(listOf(0), LanguageVote.shortlist(listOf(heard(-0.1f, -9f, -9f), short), all))
+  }
+
+  @Test
+  fun speakersReadInDifferentLanguagesAreComparedFairly() {
+    // The second speaker was never read in language 0, which must not make it look better.
+    val items =
+      listOf(
+        LanguageVote.Item(1, 40f, mapOf(0 to -2f, 1 to -6f)),
+        LanguageVote.Item(2, 40f, mapOf(1 to -3f, 2 to -9f)),
+      )
+    val speakers = LanguageVote.speakers(items, listOf(0, 1, 2))
+    assertEquals(0, LanguageVote.choose(speakers.getValue(1L), items[0], listOf(0, 1)))
+    assertEquals(1, LanguageVote.choose(speakers.getValue(2L), items[1], listOf(1, 2)))
+    assertEquals(-2f, speakers.getValue(2L).getValue(0), 0.01f)
+  }
+
+  @Test
+  fun theDetectorHearsWhereEnglishFitsWorst() {
+    val frames = SpeechBlend.unsure(spoken(20) { if (it in 80 until 120) -0.9f else -0.1f })
+    assertTrue(frames.size >= 25 && frames.all { it in 65 until 135 })
+    assertEquals(frames.sorted(), frames)
+  }
+
+  @Test
+  fun noiseIsNotWrittenDown() {
+    assertEquals("", SpeechBlend.withoutNoise(". ."))
+    assertEquals("", SpeechBlend.withoutNoise(""))
+    assertEquals("ஆ", SpeechBlend.withoutNoise("ஆ"))
+    assertEquals("Buy 2.", SpeechBlend.withoutNoise("Buy 2."))
+  }
+
+  @Test
+  fun outputOfAReplacedModelIsNotReused() {
+    val dir = File.createTempFile("tracks", "").apply { delete() }
+    val piece = Segment(id = 3, recordingId = 1, startMs = 0, endMs = 900, voiceId = null)
+    val english = SpeechLanguage.ENGLISH
+    TrackCache(dir, mapOf(english to "old")).put(piece, english, Track(intArrayOf(4), floatArrayOf(0f)))
+    assertNull(TrackCache(dir, mapOf(english to "new")).get(piece, english))
+    assertEquals(4, TrackCache(dir, mapOf(english to "old")).get(piece, english)!!.ids[0])
+    dir.deleteRecursively()
   }
 
   @Test
@@ -374,5 +475,66 @@ class PipelineLogicTest {
     val labels = SpeakerBatch.group(voices)
     assertEquals(5, labels.withIndex().map { it.index % 5 to it.value }.distinct().size)
     assertTrue((System.nanoTime() - start) < 10_000_000_000)
+  }
+
+  @Test
+  fun aCutOffCacheFileIsReadAgain() {
+    val dir = File.createTempFile("tracks", "").apply { delete() }
+    val piece = Segment(id = 7, recordingId = 1, startMs = 0, endMs = 1000, voiceId = null)
+    val english = SpeechLanguage.ENGLISH
+    TrackCache(dir).put(piece, english, Track(IntArray(50) { it }, FloatArray(50)))
+    val file = dir.listFiles()!!.single()
+    for (kept in listOf(200L, 2L, 0L)) {
+      RandomAccessFile(file, "rw").use { it.setLength(kept) }
+      assertNull("$kept bytes left", TrackCache(dir).get(piece, english))
+    }
+    TrackCache(dir).put(piece, english, Track(intArrayOf(4), floatArrayOf(0f)))
+    assertEquals(4, TrackCache(dir).get(piece, english)!!.ids.single())
+    TrackCache(dir).clear()
+  }
+
+  @Test
+  fun oneUnreadablePieceDoesNotFailAShortNote() {
+    assertFalse(readsNothing(failed = 1, pieces = 1))
+    assertFalse(readsNothing(failed = 2, pieces = 2))
+    assertFalse(readsNothing(failed = 9, pieces = 10))
+    assertTrue("the model reads nothing at all", readsNothing(failed = 10, pieces = 10))
+  }
+
+  @Test
+  fun aNoteThatIsAllUnclearIsNotSummarised() {
+    assertFalse(SpeechBlend.hasWords(SpeechBlend.UNCLEAR))
+    assertFalse(SpeechBlend.hasWords(" "))
+    assertFalse(SpeechBlend.hasWords(null))
+    assertTrue(SpeechBlend.hasWords("the unclear part"))
+  }
+
+  @Test
+  fun aDamagedLanguageIsNotReplacedByAnother() {
+    val en = SpeechLanguage.ENGLISH
+    val ta = SpeechLanguage.TAMIL
+    val hi = SpeechLanguage.HINDI
+    val all = SpeechLanguage.entries
+    assertEquals(listOf(ta, en), SpeechModels.choose(listOf(ta, en), all, emptyList()))
+    assertEquals("only what is on", listOf(en), SpeechModels.choose(listOf(ta, en), listOf(en), emptyList()))
+    assertEquals("all are off", listOf(ta, hi), SpeechModels.choose(listOf(ta, hi), listOf(en), emptyList()))
+    assertEquals("Tamil is off", emptyList<SpeechLanguage>(), SpeechModels.choose(listOf(ta), listOf(en), listOf(en)))
+    assertEquals("Tamil is on", emptyList<SpeechLanguage>(), SpeechModels.choose(listOf(ta), all, listOf(en)))
+    assertEquals("downloaded again", listOf(en), SpeechModels.choose(listOf(ta, en), listOf(en), listOf(en)))
+    assertEquals("not a language they use", listOf(ta), SpeechModels.choose(listOf(ta), listOf(ta), listOf(hi)))
+  }
+
+  @Test
+  fun aDamagedFileIsRemembered() {
+    val dir = File.createTempFile("model", "").apply { delete() }
+    val file = File(dir, "v1/model.int8.onnx")
+    SpeechModels.discard(file)
+    assertFalse("the user removed the language meanwhile", dir.exists())
+    file.parentFile!!.mkdirs()
+    file.writeText("broken")
+    SpeechModels.discard(file)
+    assertFalse(file.exists())
+    assertTrue(File(dir, "damaged").exists())
+    dir.deleteRecursively()
   }
 }

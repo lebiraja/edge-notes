@@ -41,7 +41,7 @@ enum class SpeechLanguage(val code: String, val label: String, val sizeBytes: Lo
   TELUGU("te", "Telugu", 197_595_693),
   KANNADA("kn", "Kannada", 197_595_728),
   HINDI("hi", "Hindi", 197_595_593),
-  ENGLISH("en", "English", 174_610_057),
+  ENGLISH("en", "English", 131_652_171),
 }
 
 /** Finds speech models: small shared ones ship in the APK, one per language is downloaded. */
@@ -49,6 +49,36 @@ object SpeechModels {
   private const val REPO = "NiranjanYadavIN/indicconformer-sherpa-onnx"
   private const val REVISION = "dc0fe4b4f11c4970a76b2935a4191d7da3d128cc"
   private const val FILE = "model.int8.onnx"
+  /** Left beside the model folder when a model had to be removed. */
+  private const val DAMAGED = "damaged"
+
+  /** Where a model comes from. The size tells a complete file from a partial one. */
+  private class Source(
+    val repo: String,
+    val revision: String,
+    val path: String,
+    val sizeBytes: Long,
+    val tokens: String,
+  )
+
+  private val PARAKEET =
+    Source(
+      "VocaHQ/sherpa-onnx-nemo-parakeet-tdt-ctc-110m-en-int8",
+      "43869f73831659dd8b0ccee617ee42474b7aa974",
+      FILE,
+      SpeechLanguage.ENGLISH.sizeBytes,
+      "tokens_en_parakeet.txt",
+    )
+
+  /** The first English model. Phones that have it keep using it until the new one is downloaded. */
+  private val FASTCONFORMER = Source(REPO, REVISION, "en/$FILE", 174_610_057, "tokens_en.txt")
+
+  private fun latest(language: SpeechLanguage) =
+    if (language == SpeechLanguage.ENGLISH) PARAKEET
+    else Source(REPO, REVISION, "${language.code}/$FILE", language.sizeBytes, "tokens_indic.txt")
+
+  /** A downloaded model. [version] changes whenever its output could. */
+  class Model(val file: File, val tokens: String, val version: String)
 
   /** Copies a bundled model out of the APK once, since native code needs a real file. */
   fun bundled(context: Context, name: String): File {
@@ -65,17 +95,57 @@ object SpeechModels {
 
   private fun dirName(language: SpeechLanguage) = "notes_asr_${language.code}"
 
-  fun file(context: Context, language: SpeechLanguage) =
-    File(getModelStorageDir(context), "${dirName(language)}/$REVISION/$FILE")
+  private fun find(context: Context, language: SpeechLanguage, source: Source): Model? =
+    File(getModelStorageDir(context), "${dirName(language)}/${source.revision}/$FILE")
+      .takeIf { it.length() == source.sizeBytes }
+      ?.let { Model(it, source.tokens, source.revision.take(8)) }
 
-  fun isReady(context: Context, language: SpeechLanguage) =
-    file(context, language).length() == language.sizeBytes
+  /** The newest model on the phone for [language], or null if there is none. */
+  fun model(context: Context, language: SpeechLanguage): Model? =
+    find(context, language, latest(language))
+      ?: if (language == SpeechLanguage.ENGLISH) find(context, language, FASTCONFORMER) else null
+
+  fun isReady(context: Context, language: SpeechLanguage) = model(context, language) != null
+
+  fun isLatest(context: Context, language: SpeechLanguage) =
+    find(context, language, latest(language)) != null
+
+  /** Frees the space of a replaced model. Only call this while no speech model is open. */
+  fun removeReplaced(context: Context) {
+    if (!isLatest(context, SpeechLanguage.ENGLISH)) return
+    find(context, SpeechLanguage.ENGLISH, FASTCONFORMER)?.file?.parentFile?.deleteRecursively()
+  }
 
   fun ready(context: Context) = SpeechLanguage.entries.filter { isReady(context, it) }
 
-  /** Downloaded languages the user speaks. Fewer choices mean fewer wrong guesses. */
-  fun spoken(context: Context) =
-    ready(context).let { all -> all.filter { isSpoken(context, it) }.ifEmpty { all } }
+  /** Languages to transcribe with. Empty if one has to be downloaded first. */
+  fun spoken(context: Context): List<SpeechLanguage> =
+    choose(
+      ready(context),
+      SpeechLanguage.entries.filter { isSpoken(context, it) },
+      SpeechLanguage.entries.filter { damagedMark(context, it).exists() },
+    )
+
+  /** Fewer choices mean fewer wrong guesses, so only languages that are [on] are used. */
+  internal fun choose(
+    ready: List<SpeechLanguage>,
+    on: List<SpeechLanguage>,
+    damaged: List<SpeechLanguage>,
+  ): List<SpeechLanguage> {
+    // Without it, what was said would be written down as if it were one of the other languages.
+    if (damaged.any { it in on && it !in ready }) return emptyList()
+    return ready.filter { it in on }.ifEmpty { ready }
+  }
+
+  /** Removes a file that cannot be used, and remembers that its language is missing. */
+  fun discard(file: File) {
+    file.delete()
+    // The folder is gone if the user removed the language meanwhile.
+    file.parentFile?.parentFile?.takeIf { it.isDirectory }?.let { File(it, DAMAGED).createNewFile() }
+  }
+
+  private fun damagedMark(context: Context, language: SpeechLanguage) =
+    File(File(getModelStorageDir(context), dirName(language)), DAMAGED)
 
   fun isSpoken(context: Context, language: SpeechLanguage) =
     prefs(context).getBoolean("spoken_${language.code}", true)
@@ -87,17 +157,18 @@ object SpeechModels {
 
   /** Downloads through Edge Gallery's own worker: resumable, with its progress notification. */
   fun download(context: Context, language: SpeechLanguage) {
+    val source = latest(language)
     val input =
       Data.Builder()
         .putString(KEY_MODEL_NAME, "${language.label} speech")
         .putString(
           KEY_MODEL_URL,
-          "https://huggingface.co/$REPO/resolve/$REVISION/${language.code}/$FILE",
+          "https://huggingface.co/${source.repo}/resolve/${source.revision}/${source.path}",
         )
-        .putString(KEY_MODEL_COMMIT_HASH, REVISION)
+        .putString(KEY_MODEL_COMMIT_HASH, source.revision)
         .putString(KEY_MODEL_DOWNLOAD_MODEL_DIR, dirName(language))
         .putString(KEY_MODEL_DOWNLOAD_FILE_NAME, FILE)
-        .putLong(KEY_MODEL_TOTAL_BYTES, language.sizeBytes)
+        .putLong(KEY_MODEL_TOTAL_BYTES, source.sizeBytes)
         .build()
     WorkManager.getInstance(context)
       .enqueueUniqueWork(

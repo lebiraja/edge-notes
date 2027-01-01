@@ -18,8 +18,11 @@ package com.google.ai.edge.gallery.notes.pipeline
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import com.google.ai.edge.gallery.notes.audio.Wav
 import com.google.ai.edge.gallery.notes.data.NotesRepository
 import com.google.ai.edge.gallery.notes.data.Recording
@@ -27,12 +30,49 @@ import com.google.ai.edge.gallery.notes.data.Segment
 import com.google.ai.edge.gallery.notes.data.Step
 import java.io.File
 import java.nio.FloatBuffer
+import java.util.concurrent.CompletableFuture
+
+private const val TAG = "NotesTranscribe"
 
 /**
- * Step 2: transcribe. English and the speaker's Indian language are both read, one model in memory
- * at a time, then blended so each word appears in the script it belongs to.
+ * Step 2: transcribe. English is read first. Pieces that are not clearly English are also read in
+ * the speaker's Indian language, one model in memory at a time, then blended so each word appears
+ * in the script it belongs to.
  */
-class TranscribeStage(private val context: Context, private val repository: NotesRepository) {
+class TranscribeStage(private val context: Context, private val repository: NotesRepository) :
+  AutoCloseable {
+  private var early: CompletableFuture<Result<SpeechReader>>? = null
+  private var earlyModel: SpeechModels.Model? = null
+
+  /**
+   * Starts opening the English model while the speakers are still being found. Most of the wait for
+   * a short recording is opening it. Long recordings gain nothing, so they keep the memory free.
+   */
+  fun openEarly(recording: Recording, languages: List<SpeechLanguage>) {
+    if (early != null || SpeechLanguage.ENGLISH !in languages) return
+    if (recording.durationMs >= PhoneFit.WORTH_MEASURING_MS) return
+    if (PhoneFit.memoryGb(context) < PhoneFit.ROOMY_GB) return
+    val model = SpeechModels.model(context, SpeechLanguage.ENGLISH) ?: return
+    earlyModel = model
+    early = CompletableFuture.supplyAsync { runCatching { SpeechReader(context, model) } }
+  }
+
+  /** If opening it early failed, trying again gives the real error. */
+  private fun open(model: SpeechModels.Model): SpeechReader {
+    if (earlyModel?.file == model.file) {
+      val opened = early?.get()?.getOrNull()
+      early = null
+      if (opened != null) return opened
+    }
+    return SpeechReader(context, model)
+  }
+
+  /** Closes a model that was opened early and not used. */
+  override fun close() {
+    early?.thenAccept { it.onSuccess(SpeechReader::close) }
+    early = null
+  }
+
   /** Runs [checkpoint] between segments; it may suspend to yield to a live recording. */
   suspend fun run(
     recording: Recording,
@@ -40,9 +80,17 @@ class TranscribeStage(private val context: Context, private val repository: Note
     checkpoint: suspend (Float) -> Unit,
   ) {
     val segments = repository.dao.getSegments(recording.id)
-    val cache = TrackCache(File(context.cacheDir, "speech/${recording.id}"))
-    val indic = languages.filter { it != SpeechLanguage.ENGLISH }
-    val hasEnglish = SpeechLanguage.ENGLISH in languages
+    SpeechModels.removeReplaced(context)
+    // Looked up once, since a download could finish while this runs.
+    val models = languages.mapNotNull { l -> SpeechModels.model(context, l)?.let { l to it } }.toMap()
+    check(models.isNotEmpty()) { "The speech models were removed" }
+    val cache =
+      TrackCache(
+        File(context.cacheDir, "speech/${recording.id}"),
+        models.mapValues { it.value.version },
+      )
+    val indic = models.keys.filter { it != SpeechLanguage.ENGLISH }
+    val hasEnglish = SpeechLanguage.ENGLISH in models
     var share = 0f
 
     suspend fun read(language: SpeechLanguage, pieces: List<Segment>, end: Float) {
@@ -51,11 +99,25 @@ class TranscribeStage(private val context: Context, private val repository: Note
       if (missing.isNotEmpty()) {
         if (recording.durationMs >= PhoneFit.WORTH_MEASURING_MS) {
           val longest = missing.maxBy { it.endMs - it.startMs }
-          PhoneFit.measure(context, language, audio(recording, longest)) { checkpoint(start) }
+          PhoneFit.measure(context, models.getValue(language), audio(recording, longest)) {
+            checkpoint(start)
+          }
         }
-        SpeechReader(context, language).use { reader ->
+        val opened = SystemClock.elapsedRealtime()
+        var failed = 0
+        open(models.getValue(language)).use { reader ->
+          val loaded = SystemClock.elapsedRealtime()
           missing.forEachIndexed { i, piece ->
-            val track = reader.read(audio(recording, piece))
+            val track =
+              try {
+                readTwice(reader, audio(recording, piece))
+              } catch (e: OrtException) {
+                // One bad piece should not cost the whole recording, but a model that reads nothing
+                // is a real failure.
+                if (readsNothing(++failed, missing.size)) throw e
+                Log.w(TAG, "$language could not read ${piece.startMs}-${piece.endMs} ms", e)
+                Track(IntArray(0), FloatArray(0))
+              }
             cache.put(
               piece,
               language,
@@ -63,12 +125,18 @@ class TranscribeStage(private val context: Context, private val repository: Note
             )
             checkpoint(start + (end - start) * (i + 1) / missing.size)
           }
+          val done = SystemClock.elapsedRealtime()
+          Log.i(TAG, "$language: loaded in ${loaded - opened} ms, ${missing.size} read in ${done - loaded} ms")
         }
       }
       share = end
     }
 
-    fun english(piece: Segment) = cache.get(piece, SpeechLanguage.ENGLISH)
+    /** Null if the piece was not read in this language, or could not be. */
+    fun heard(piece: Segment, language: SpeechLanguage) =
+      cache.get(piece, language)?.takeIf { it.ids.isNotEmpty() }
+
+    fun english(piece: Segment) = heard(piece, SpeechLanguage.ENGLISH)
 
     if (hasEnglish) read(SpeechLanguage.ENGLISH, segments, if (indic.isEmpty()) 1f else 0.2f)
     // Pure English needs no other model.
@@ -81,15 +149,43 @@ class TranscribeStage(private val context: Context, private val repository: Note
       read(indic[0], mixed, 1f)
       mixed.forEach { chosen[it.id] = indic[0] }
     } else if (mixed.isNotEmpty()) {
-      // Each speaker's longest pieces are read in every language to learn what they speak.
-      val samples = mixed.groupBy { it.voiceId }.values.flatMap(::longest)
-      indic.forEachIndexed { i, l -> read(l, samples, 0.2f + 0.5f * (i + 1) / indic.size) }
-      val all = indic.map { it.ordinal }
+      // Each speaker's longest pieces show which languages they speak.
       val env = OrtEnvironment.getEnvironment()
-      SpeechReader.session(env, SpeechModels.bundled(context, "lid.onnx")).use { detector ->
+      fun detector() = SpeechReader.session(env, SpeechModels.bundled(context, "lid.onnx"))
+      // Listening takes the detector about half a second per piece, so it does it once.
+      val detected = mutableMapOf<Long, FloatArray>()
+      val samples = mixed.groupBy { it.voiceId }.values.flatMap(::longest)
+      val likely =
+        detector().use { detector ->
+          samples
+            .groupBy { it.voiceId }
+            .mapValues { (_, own) ->
+              val heard =
+                own.map { piece ->
+                  checkpoint(share)
+                  val audio = audio(recording, piece)
+                  val frames =
+                    english(piece)?.let(SpeechBlend::unsure) ?: (0..audio.size / FRAME).toList()
+                  val scores = score(env, detector, pick(audio, frames))
+                  detected[piece.id] = scores
+                  minOf(frames.size, LID_FRAMES).toFloat() to indic.associate { it.ordinal to scores[it.ordinal] }
+                }
+              LanguageVote.shortlist(heard, indic.map { it.ordinal }).map { SpeechLanguage.entries[it] }
+            }
+        }
+      val tried = likely.values.flatten().distinct()
+      // With one candidate for every speaker there is nothing to vote on.
+      val settled = likely.values.all { it.size == 1 }
+      val first = if (settled) mixed else samples
+      tried.forEachIndexed { i, l ->
+        read(l, first.filter { l in likely.getValue(it.voiceId) }, 0.2f + 0.5f * (i + 1) / tried.size)
+      }
+      if (settled) mixed.forEach { chosen[it.id] = likely.getValue(it.voiceId).first() }
+      else detector().use { detector ->
         suspend fun evidence(piece: Segment, among: List<SpeechLanguage>): LanguageVote.Item {
           checkpoint(share)
-          val tracks = among.associateWith { cache.get(piece, it)!! }
+          val tracks = among.mapNotNull { l -> heard(piece, l)?.let { l to it } }.toMap()
+          if (tracks.isEmpty()) return LanguageVote.Item(piece.voiceId, 0f, emptyMap())
           val part =
             english(piece)?.let { SpeechBlend.nonEnglish(tracks.values, it) }
               ?: SpeechBlend.NonEnglish(
@@ -97,20 +193,24 @@ class TranscribeStage(private val context: Context, private val repository: Note
                 tracks.values.first().ids.size.toFloat(),
               )
           if (part.frames.isEmpty()) return LanguageVote.Item(piece.voiceId, 0f, emptyMap())
-          val heard = score(env, detector, pick(audio(recording, piece), part.frames))
+          val scored =
+            detected.getOrPut(piece.id) {
+              score(env, detector, pick(audio(recording, piece), part.frames))
+            }
           val scores =
             tracks.entries.associate { (l, t) ->
               val frames = part.frames.filter { it < t.confidence.size }
               val fit = frames.map { t.confidence[it] }.average().toFloat()
-              l.ordinal to heard[l.ordinal].coerceAtLeast(-8f) + FIT_WEIGHT * fit
+              l.ordinal to scored[l.ordinal].coerceAtLeast(-8f) + FIT_WEIGHT * fit
             }
           return LanguageVote.Item(piece.voiceId, part.margin, scores)
         }
 
-        val votes = samples.map { evidence(it, indic) }
-        val speakers = LanguageVote.speakers(votes, all)
+        val votes = samples.map { evidence(it, likely.getValue(it.voiceId)) }
+        val speakers = LanguageVote.speakers(votes, tried.map { it.ordinal })
         samples.forEachIndexed { i, piece ->
-          val best = LanguageVote.choose(speakers.getValue(piece.voiceId), votes[i], all)
+          val among = likely.getValue(piece.voiceId).map { it.ordinal }
+          val best = LanguageVote.choose(speakers.getValue(piece.voiceId), votes[i], among)
           chosen[piece.id] = SpeechLanguage.entries[best]
         }
         // The rest is read only in languages that speaker was heard using.
@@ -135,25 +235,36 @@ class TranscribeStage(private val context: Context, private val repository: Note
       }
     }
 
-    val indicTokens = SpeechReader.tokens(context, english = false)
-    val englishTokens = SpeechReader.tokens(context, english = true)
+    fun tokens(language: SpeechLanguage?) =
+      models[language]?.let { SpeechReader.tokens(context, it.tokens) }.orEmpty()
+    val indicTokens = tokens(indic.firstOrNull())
+    val englishTokens = tokens(SpeechLanguage.ENGLISH)
     for (piece in segments) {
       val language = chosen[piece.id]
       val en = english(piece)
-      val local = language?.let { cache.get(piece, it) }
+      val local = language?.let { heard(piece, it) }
       val result =
         when {
+          local == null && en == null -> SpeechBlend.Result(SpeechBlend.UNCLEAR, false)
           local == null -> SpeechBlend.Result(SpeechBlend.plain(en!!, englishTokens), false)
           en == null -> SpeechBlend.Result(SpeechBlend.plain(local, indicTokens), true)
           else -> SpeechBlend.blend(local, indicTokens, en, englishTokens)
         }
       val written = if (result.hasIndic && language != null) language else SpeechLanguage.ENGLISH
       repository.dao.setLanguage(piece.id, written.code)
-      repository.dao.setText(piece.id, result.text)
+      repository.dao.setText(piece.id, SpeechBlend.withoutNoise(result.text))
     }
     repository.dao.setStep(recording.id, Step.TRANSCRIBED)
     cache.clear()
   }
+
+  private fun readTwice(reader: SpeechReader, audio: FloatArray): Track =
+    try {
+      reader.read(audio)
+    } catch (e: OrtException) {
+      Log.w(TAG, "Reading a piece again", e)
+      reader.read(audio)
+    }
 
   private fun longest(pieces: List<Segment>): List<Segment> {
     var total = 0L
@@ -197,7 +308,12 @@ class TranscribeStage(private val context: Context, private val repository: Note
   private companion object {
     const val FRAME = 640
     const val LID_SECONDS = 8
+    const val LID_FRAMES = LID_SECONDS * Wav.RATE / FRAME
     const val SAMPLE_MS = 60_000L
     const val FIT_WEIGHT = 15f
   }
 }
+
+/** In a short note one unreadable piece may be all there is, which does not mean the model fails. */
+internal fun readsNothing(failed: Int, pieces: Int) =
+  pieces >= 3 && failed == pieces

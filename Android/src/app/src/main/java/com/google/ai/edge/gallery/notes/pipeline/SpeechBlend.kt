@@ -25,11 +25,35 @@ class Track(val ids: IntArray, val confidence: FloatArray)
 /**
  * Combines the English model with one Indian-language model. Each Indian-language model spells
  * English words in its own script, so the more confident of the two is used moment by moment.
+ *
+ * English with an Indian accent makes the English model a little unsure, and the other model is
+ * then slightly ahead while writing the same English words in its script. So a piece that is
+ * English on the whole only changes script for a stretch where the other model is clearly better.
  */
 object SpeechBlend {
+  /** Written for a piece that no model could read. */
+  const val UNCLEAR = "[unclear]"
+
+  /** False if the piece has no words a summary could use. */
+  fun hasWords(text: String?) = !text.isNullOrBlank() && text != UNCLEAR
+
   private const val SWITCH_COST = 2f
   private const val SMOOTHING = 3f
   private const val MIN_FRAMES = 12
+  private const val MIN_UNSURE = 25
+
+  /** Above this average confidence a piece is English on the whole. */
+  private const val MOSTLY_ENGLISH = -0.25f
+  private const val ENGLISH_LEAD = 0.1f
+  private const val ENGLISH_SWITCH_COST = 4f
+
+  /** Below these, on average and at its best, the English model is only guessing. */
+  private const val GUESSING_ON_AVERAGE = -0.4f
+  private const val GUESSING_AT_BEST = -0.2f
+
+  /** English on average, with no half second in which another language could hide. */
+  private const val SURE_ON_AVERAGE = -0.18f
+  private const val SURE_THROUGHOUT = -0.4f
 
   class Result(val text: String, val hasIndic: Boolean)
 
@@ -45,8 +69,12 @@ object SpeechBlend {
   fun plain(track: Track, tokens: List<String>) =
     words(track, tokens).joinToString(" ") { it.text }.trim()
 
+  /** Noise is sometimes heard as a lone full stop, which is not something anyone said. */
+  fun withoutNoise(text: String) = if (text.any(Char::isLetterOrDigit)) text else ""
+
   fun blend(indic: Track, indicTokens: List<String>, english: Track, englishTokens: List<String>): Result {
-    val inEnglish = path(smooth(indic.confidence), smooth(english.confidence))
+    if (onlyGuessing(english)) return Result(plain(indic, indicTokens), true)
+    val inEnglish = path(smooth(indic.confidence), english)
     if (inEnglish.isEmpty()) return Result("", false)
     fun at(word: Word) = inEnglish[((word.start + word.end) / 2).coerceAtMost(inEnglish.size - 1)]
     val local = words(indic, indicTokens).filter { !at(it) }
@@ -64,7 +92,7 @@ object SpeechBlend {
     val smoothed = indic.map { smooth(it.confidence) }
     val best = FloatArray(smoothed.minOf { it.size }) { t -> smoothed.maxOf { it[t] } }
     val en = smooth(english.confidence)
-    val path = path(best, en)
+    val path = path(best, english)
     val frames = path.indices.filter { !path[it] }
     if (frames.size < MIN_FRAMES) return NonEnglish(emptyList(), 0f)
     return NonEnglish(frames, frames.map { best[it] - en[it] }.sum())
@@ -72,7 +100,16 @@ object SpeechBlend {
 
   /** True when no part of the piece sounds like anything but English. */
   fun clearlyEnglish(english: Track) =
-    english.confidence.isNotEmpty() && smooth(english.confidence, 12f).min() > -0.15f
+    english.confidence.isNotEmpty() &&
+      english.confidence.average() > SURE_ON_AVERAGE &&
+      smooth(english.confidence, 12f).min() > SURE_THROUGHOUT
+
+  /** The frames where English fits worst, to ask the language detector about. */
+  fun unsure(english: Track): List<Int> {
+    val sure = smooth(english.confidence, 12f)
+    val count = maxOf(MIN_UNSURE, sure.count { it < MOSTLY_ENGLISH })
+    return sure.indices.sortedBy { sure[it] }.take(count).sorted()
+  }
 
   private fun words(track: Track, tokens: List<String>): List<Word> {
     val words = mutableListOf<Word>()
@@ -92,21 +129,37 @@ object SpeechBlend {
     return words.filter { it.text.isNotEmpty() }
   }
 
-  /** Best sequence of "is English" per frame, paying [SWITCH_COST] for every change. */
-  private fun path(indic: FloatArray, english: FloatArray): BooleanArray {
+  /** An English sentence next to an Indian one lowers the average, but is still clearly heard. */
+  private fun onlyGuessing(english: Track) =
+    english.confidence.average() < GUESSING_ON_AVERAGE &&
+      smooth(english.confidence, 35f).max() < GUESSING_AT_BEST
+
+  private fun path(indic: FloatArray, english: Track): BooleanArray {
+    val smoothed = smooth(english.confidence)
+    if (english.confidence.average() <= MOSTLY_ENGLISH) return path(indic, smoothed, SWITCH_COST, 0f)
+    for (t in smoothed.indices) smoothed[t] += ENGLISH_LEAD
+    // Words are often cut off at the ends of a piece, so those need as much evidence.
+    return path(indic, smoothed, ENGLISH_SWITCH_COST, ENGLISH_SWITCH_COST)
+  }
+
+  /**
+   * Best sequence of "is English" per frame, paying [cost] for every change and [edge] for starting
+   * or ending in the Indian language.
+   */
+  private fun path(indic: FloatArray, english: FloatArray, cost: Float, edge: Float): BooleanArray {
     val n = minOf(indic.size, english.size)
     if (n == 0) return BooleanArray(0)
     val switched = Array(n) { BooleanArray(2) }
-    var a = indic[0]
+    var a = indic[0] - edge
     var b = english[0]
     for (t in 1 until n) {
-      switched[t][0] = b - SWITCH_COST > a
-      switched[t][1] = a - SWITCH_COST > b
-      val nextA = maxOf(a, b - SWITCH_COST) + indic[t]
-      b = maxOf(b, a - SWITCH_COST) + english[t]
+      switched[t][0] = b - cost > a
+      switched[t][1] = a - cost > b
+      val nextA = maxOf(a, b - cost) + indic[t]
+      b = maxOf(b, a - cost) + english[t]
       a = nextA
     }
-    var state = if (b > a) 1 else 0
+    var state = if (b > a - edge) 1 else 0
     val out = BooleanArray(n)
     for (t in n - 1 downTo 0) {
       out[t] = state == 1

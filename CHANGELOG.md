@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- English spoken with an Indian accent is no longer written in Tamil, Telugu or Kannada letters, and Tamil phrases inside English speech are kept
+- A new English model that makes fewer mistakes and is smaller. Get it with Update on the Speech page
+- Short recordings are transcribed several times faster, because only the models a recording needs are opened
+- A damaged speech model is downloaded again instead of failing the recording, and one unreadable piece no longer stops the rest
 - Transcription finds the fastest number of processor threads for each phone, and phones with less than 8 GB of memory use smaller steps
 - Its own app icon and splash screen, in place of Edge Gallery's
 - Holding both volume buttons can start and stop a recording, so Edge Notes no longer has to replace the phone's assistant
