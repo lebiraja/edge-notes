@@ -90,7 +90,6 @@ class VoiceReader(context: Context) : AutoCloseable {
   }
 
   companion object {
-    private const val THREADS = 4
     private const val MIN_SAMPLES = Wav.RATE * 3 / 10
     /** The model names a class per combination of up to 2 of 3 speakers. These are the bits. */
     private val SPEAKERS = intArrayOf(0, 1, 2, 4, 3, 5, 6)
@@ -100,7 +99,7 @@ class VoiceReader(context: Context) : AutoCloseable {
         config =
           SpeakerEmbeddingExtractorConfig(
             model = SpeechModels.bundled(context, model).path,
-            numThreads = THREADS,
+            numThreads = PhoneFit.usualThreads,
           )
       )
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Transcription finds the fastest number of processor threads for each phone, and phones with less than 8 GB of memory use smaller steps
 - Its own app icon and splash screen, in place of Edge Gallery's
 - Holding both volume buttons can start and stop a recording, so Edge Notes no longer has to replace the phone's assistant
 - Notes and recordings can be copied to your own laptop through the Remote It Up app; the diary never is

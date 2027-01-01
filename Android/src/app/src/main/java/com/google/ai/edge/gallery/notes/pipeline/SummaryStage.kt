@@ -42,6 +42,8 @@ private const val TAG = "NotesSummary"
 
 /** Step 3: summarize with a chat model the user downloaded in Edge Gallery's model manager. */
 class SummaryStage(private val context: Context, private val repository: NotesRepository) {
+  private val memory = PhoneFit.memory(context)
+
   /** Returns false if no usable chat model is on the phone. */
   suspend fun run(recording: Recording, onProgress: suspend (Float) -> Unit): Boolean {
     val dao = repository.dao
@@ -59,7 +61,7 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
     val model = SummaryModels.selected(context) ?: return false
     val engine = open(model)
     try {
-      val chunks = SummaryPrompt.chunk(lines, CHUNK_TOKENS)
+      val chunks = SummaryPrompt.chunk(lines, memory.chunkTokens)
       val reply =
         if (recording.diaryDay != null) {
           // Written up in small parts, since an entry should keep nearly everything that was said.
@@ -85,10 +87,10 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
               ask(engine, SummaryPrompt.part(chunk, i + 1, chunks.size), PART_TOKENS)
             }
           // Very long recordings: condense the notes until they fit in one prompt.
-          while (SummaryPrompt.estimateTokens(notes.joinToString("\n")) > CHUNK_TOKENS) {
-            val groups = SummaryPrompt.chunk(notes, CHUNK_TOKENS)
+          while (SummaryPrompt.estimateTokens(notes.joinToString("\n")) > memory.chunkTokens) {
+            val groups = SummaryPrompt.chunk(notes, memory.chunkTokens)
             if (groups.size >= notes.size) {
-              notes = notes.map { it.take(CHUNK_TOKENS * 3 / notes.size) }
+              notes = notes.map { it.take(memory.chunkTokens * 3 / notes.size) }
               break
             }
             notes = groups.mapIndexed { i, g -> ask(engine, SummaryPrompt.part(g, i + 1, groups.size), PART_TOKENS) }
@@ -110,7 +112,7 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
   /** Writes the story of the week starting on [weekStart]. Returns false without a chat model. */
   suspend fun writeStory(weekStart: Long, entries: List<Recording>): Boolean {
     val model = SummaryModels.selected(context) ?: return false
-    val limit = CHUNK_TOKENS * 3 / entries.size
+    val limit = memory.chunkTokens * 3 / entries.size
     val days = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
     val texts =
       entries.map {
@@ -156,7 +158,7 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
 
   @OptIn(ExperimentalApi::class)
   private fun start(model: File, backend: Backend, draft: Boolean): Engine {
-    val config = EngineConfig(modelPath = model.path, backend = backend, maxNumTokens = MAX_TOKENS)
+    val config = EngineConfig(modelPath = model.path, backend = backend, maxNumTokens = memory.promptTokens)
     val engine = Engine(config)
     ExperimentalFlags.enableSpeculativeDecoding = draft
     try {
@@ -198,11 +200,9 @@ class SummaryStage(private val context: Context, private val repository: NotesRe
   }
 
   private companion object {
-    const val MAX_TOKENS = 8192
     const val MAX_OUTPUT_TOKENS = 1200
     /** Notes on one part of a long recording. */
     const val PART_TOKENS = 500
-    const val CHUNK_TOKENS = 6000
     const val DIARY_CHUNK_TOKENS = 1500
   }
 }
@@ -214,14 +214,17 @@ object SummaryModels {
   private val NOT_CHAT =
     listOf("embedding", "functiongemma", "garden", "mobile", "tts", "phonon", "kokoro", "asr", "parakeet")
 
-  fun available(context: Context): List<File> =
-    getModelStorageDir(context)
+  fun available(context: Context): List<File> {
+    val tight = PhoneFit.memoryGb(context) < PhoneFit.ROOMY_GB
+    return getModelStorageDir(context)
       .walkTopDown()
       .maxDepth(4)
       .filter { it.extension == "litertlm" && it.length() > 400_000_000 }
       .filter { f -> NOT_CHAT.none { f.path.lowercase().contains(it) } }
-      .sortedBy { rank(it.path.lowercase()) }
+      // With little memory, the smallest one is the most likely to finish.
+      .sortedBy { if (tight) it.length() else rank(it.path.lowercase()).toLong() }
       .toList()
+  }
 
   fun selected(context: Context): File? {
     val files = available(context)
