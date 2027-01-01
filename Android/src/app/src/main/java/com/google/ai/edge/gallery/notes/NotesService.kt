@@ -42,6 +42,7 @@ import com.google.ai.edge.gallery.notes.data.NotesRepository
 import com.google.ai.edge.gallery.notes.data.Recording
 import com.google.ai.edge.gallery.notes.data.RecordingStatus
 import com.google.ai.edge.gallery.notes.data.Step
+import com.google.ai.edge.gallery.notes.pipeline.BrokenSpeechModel
 import com.google.ai.edge.gallery.notes.pipeline.SpeakerStage
 import com.google.ai.edge.gallery.notes.pipeline.SpeechModels
 import com.google.ai.edge.gallery.notes.pipeline.SummaryStage
@@ -265,10 +266,12 @@ class NotesService : Service() {
       dao.setStatus(recording.id, stage, progress)
       update("${stageLabel(stage)} ${(progress * 100).toInt()}%")
     }
+    val transcribe = TranscribeStage(this, repository)
     try {
       var step = recording.step
       if (step < Step.SPEAKERS) {
         report(0f)
+        transcribe.openEarly(recording, SpeechModels.spoken(this))
         timed(recording, stage) { SpeakerStage(this, repository).run(recording, ::report) }
         step = Step.SPEAKERS
       }
@@ -280,7 +283,7 @@ class NotesService : Service() {
         }
         stage = RecordingStatus.TRANSCRIBING
         report(0f)
-        timed(recording, stage) { TranscribeStage(this, repository).run(recording, languages, ::report) }
+        timed(recording, stage) { transcribe.run(recording, languages, ::report) }
         step = Step.TRANSCRIBED
       }
       if (step < Step.SUMMARIZED) {
@@ -294,9 +297,15 @@ class NotesService : Service() {
       dao.setStatus(recording.id, RecordingStatus.DONE, 1f)
     } catch (e: CancellationException) {
       throw e
+    } catch (e: BrokenSpeechModel) {
+      Log.e(TAG, "${e.file.path} is damaged and has to be downloaded again", e)
+      SpeechModels.discard(e.file)
+      dao.setStatus(recording.id, RecordingStatus.NEEDS_SPEECH_MODEL)
     } catch (e: Throwable) {
       Log.e(TAG, "Processing ${recording.id} failed at $stage", e)
       dao.setStatus(recording.id, RecordingStatus.FAILED, error = "${stageLabel(stage)}: ${e.message}")
+    } finally {
+      transcribe.close()
     }
   }
 

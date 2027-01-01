@@ -142,9 +142,13 @@ private fun LanguageRow(language: SpeechLanguage) {
   val work by remember { SpeechModels.work(context, language) }.collectAsState(emptyList())
   val info = work.firstOrNull()
   var ready by remember { mutableStateOf(SpeechModels.isReady(context, language)) }
-  LaunchedEffect(info?.state) { ready = SpeechModels.isReady(context, language) }
+  var latest by remember { mutableStateOf(SpeechModels.isLatest(context, language)) }
+  LaunchedEffect(info?.state) {
+    ready = SpeechModels.isReady(context, language)
+    latest = SpeechModels.isLatest(context, language)
+  }
   var spoken by remember { mutableStateOf(SpeechModels.isSpoken(context, language)) }
-  val downloading = !ready && info != null && !info.state.isFinished
+  val downloading = !latest && info != null && !info.state.isFinished
   val megabytes = language.sizeBytes / 1_000_000
   ListItem(
     headlineContent = { Text(language.label) },
@@ -158,8 +162,9 @@ private fun LanguageRow(language: SpeechLanguage) {
       } else {
         Text(
           when {
-            ready -> "Ready, $megabytes MB"
+            latest -> "Ready, $megabytes MB"
             info?.state == WorkInfo.State.FAILED -> "Download failed. Try again."
+            ready -> "A more accurate model is available, $megabytes MB"
             else -> "$megabytes MB"
           }
         )
@@ -173,6 +178,13 @@ private fun LanguageRow(language: SpeechLanguage) {
           }
         ready ->
           Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!latest) {
+              SmallFilledTonalButton(
+                { SpeechModels.download(context, language) },
+                Modifier.padding(end = 8.dp),
+                label = "Update",
+              )
+            }
             Switch(
               checked = spoken,
               onCheckedChange = {
@@ -185,6 +197,7 @@ private fun LanguageRow(language: SpeechLanguage) {
               onClick = {
                 SpeechModels.delete(context, language)
                 ready = false
+                latest = false
               }
             ) {
               Icon(Icons.Rounded.Delete, "Remove ${language.label}")

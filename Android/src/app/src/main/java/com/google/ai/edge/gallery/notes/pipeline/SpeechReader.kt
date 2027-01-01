@@ -18,26 +18,30 @@ package com.google.ai.edge.gallery.notes.pipeline
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
+/** A downloaded model that is missing or damaged, and has to be downloaded again. */
+class BrokenSpeechModel(val file: File, cause: Exception) : Exception("Unusable speech model", cause)
+
 /** Runs one language's speech model. Only one of these should be open at a time. */
 class SpeechReader(
   context: Context,
-  language: SpeechLanguage,
+  speech: SpeechModels.Model,
   threads: Int = PhoneFit.speechThreads(context),
 ) : AutoCloseable {
   private val env = OrtEnvironment.getEnvironment()
   private val features = session(env, SpeechModels.bundled(context, "features.onnx"))
   private val model =
     try {
-      session(env, SpeechModels.file(context, language), threads)
+      session(env, speech.file, threads)
     } catch (e: Exception) {
       features.close()
-      throw e
+      throw if (e is OrtException && e.code in DAMAGED) BrokenSpeechModel(speech.file, e) else e
     }
 
   fun read(audio: FloatArray): Track {
@@ -79,6 +83,13 @@ class SpeechReader(
 
   companion object {
     private const val MIN_SAMPLES = 8000
+    private val DAMAGED =
+      setOf(
+        OrtException.OrtErrorCode.ORT_NO_SUCHFILE,
+        OrtException.OrtErrorCode.ORT_NO_MODEL,
+        OrtException.OrtErrorCode.ORT_INVALID_PROTOBUF,
+        OrtException.OrtErrorCode.ORT_INVALID_GRAPH,
+      )
 
     fun session(
       env: OrtEnvironment,
@@ -91,8 +102,8 @@ class SpeechReader(
       }
 
     /** Lines are "token id"; the last one is the blank. */
-    fun tokens(context: Context, english: Boolean): List<String> =
-      SpeechModels.bundled(context, if (english) "tokens_en.txt" else "tokens_indic.txt")
+    fun tokens(context: Context, name: String): List<String> =
+      SpeechModels.bundled(context, name)
         .readLines()
         .filter { it.isNotEmpty() }
         .map { it.substringBeforeLast(' ') }

@@ -3,7 +3,7 @@
 ## First setup
 
 1. Open Edge Notes and allow the microphone and notifications.
-2. Open the menu, then **Speech**. Download the languages you speak and turn off the rest. Fewer languages means fewer wrong guesses and faster transcription. Each is 175 to 200 MB.
+2. Open the menu, then **Speech**. Download the languages you speak and turn off the rest. Fewer languages means fewer wrong guesses and faster transcription. Each is 130 to 200 MB. If a language shows **Update**, a more accurate model is available; the old one keeps working until the new one is downloaded.
 3. On the same screen, download **Gemma 4 E2B** for summaries. It is the largest download.
 
 After that, recording, transcription and summaries work without internet.

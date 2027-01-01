@@ -65,6 +65,7 @@ object PhoneFit {
   val usualThreads
     get() = cores.coerceIn(1, 4)
 
+  /** Not lowered when the phone is hot: 2 threads were a third slower than 4 on a hot phone. */
   fun speechThreads(context: Context) = measuredThreads(context) ?: usualThreads
 
   /** Null until measured on this version of the phone's system. */
@@ -80,7 +81,7 @@ object PhoneFit {
    */
   suspend fun measure(
     context: Context,
-    language: SpeechLanguage,
+    speech: SpeechModels.Model,
     audio: FloatArray,
     checkpoint: suspend () -> Unit,
   ) {
@@ -92,7 +93,7 @@ object PhoneFit {
       val best =
         fastest(options(cores)) { threads ->
           checkpoint()
-          SpeechReader(context, language, threads).use { reader ->
+          SpeechReader(context, speech, threads).use { reader ->
             reader.read(audio) // The first run also sets things up.
             val nanos = (1..RUNS).minOf { time { reader.read(audio) } }
             if (NotesService.live.value != null) disturbed = true

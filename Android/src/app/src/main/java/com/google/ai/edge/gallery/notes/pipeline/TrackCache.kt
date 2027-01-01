@@ -22,23 +22,32 @@ import java.io.DataOutputStream
 import java.io.File
 
 /** Keeps finished model output on disk so an interrupted transcription resumes where it stopped. */
-class TrackCache(private val dir: File) {
+class TrackCache(private val dir: File, private val versions: Map<SpeechLanguage, String> = emptyMap()) {
   private val memory = mutableMapOf<String, Track>()
 
-  // The times are part of the key: a segment id could be reused after "Transcribe again".
-  private fun key(s: Segment, l: SpeechLanguage) = "${s.id}_${s.startMs}_${s.endMs}_${l.code}"
+  // The times are part of the key: a segment id could be reused after "Transcribe again". So is the
+  // model, which could be replaced before an interrupted recording continues.
+  private fun key(s: Segment, l: SpeechLanguage) =
+    "${s.id}_${s.startMs}_${s.endMs}_${l.code}_${versions[l].orEmpty()}"
 
   fun get(segment: Segment, language: SpeechLanguage): Track? {
     val key = key(segment, language)
     memory[key]?.let { return it }
     val file = File(dir, key)
-    if (!file.exists()) return null
+    // A phone that switches off can leave a file cut short. It is then read again.
+    if (!isWhole(file)) return null
     return DataInputStream(file.inputStream().buffered())
       .use { input ->
         val n = input.readInt()
         Track(IntArray(n) { input.readInt() }, FloatArray(n) { input.readFloat() })
       }
       .also { memory[key] = it }
+  }
+
+  private fun isWhole(file: File): Boolean {
+    if (file.length() < Int.SIZE_BYTES) return false
+    val n = DataInputStream(file.inputStream()).use { it.readInt() }
+    return file.length() == Int.SIZE_BYTES + n * 8L
   }
 
   fun put(segment: Segment, language: SpeechLanguage, track: Track) {
